@@ -28292,8 +28292,17 @@ controller:SetAntiAim(nil)
 end
 local underground = data.Underground
 local keybind = type(underground) == "table" and underground.Keybind or nil
-local active = type(underground) == "table" and underground.Enabled == true and type(keybind) == "table" and keybind.State == true
-if not active then
+local active = type(underground) == "table"
+    and underground.Enabled == true
+    and type(keybind) == "table"
+    and (keybind.Kind == "Always" or keybind.State == true)
+local ragebot = config.Data.Ragebot
+local ragebotKeybind = type(ragebot) == "table" and ragebot.Keybind or nil
+local ragebotActive = type(ragebot) == "table"
+    and ragebot.Enabled == true
+    and type(ragebotKeybind) == "table"
+    and (ragebotKeybind.Kind == "Always" or ragebotKeybind.State == true)
+if not active or ragebotActive then
 controller:SetUndergroundCFrame(nil)
 return
 end
@@ -30497,11 +30506,10 @@ end
 index2._UpdateNebulaCounter = function(arg, dt)
 local settings = v115.Data.NebulaCounter
 local keybind = settings ~= nil and settings.Keybind or nil
--- Enabled is the master switch; Keybind.State is the live Always/Toggle/Hold state.
 local enabled = settings ~= nil
     and settings.Enabled == true
     and type(keybind) == "table"
-    and keybind.State == true
+    and (keybind.Kind == "Always" or keybind.State == true)
 tbl17.counterActive = enabled
 arg._counterHud.Visible = enabled and settings.Hud ~= false
 if not enabled then
@@ -50283,6 +50291,7 @@ end
                     end
                 end)
             end
+
             local function fuses(run, access, throwable, finishThrow, settings)
                 local executorGetproto = getproto
                 local found = {}
@@ -50306,10 +50315,7 @@ end
                     fuse(executorGetproto(throwable._CreateTractoryVisual, 1), '_cook_detonate_delay', '\0')
                 end)
 
-                -- Start unsynchronized so the first Heartbeat applies the selected
-                -- fuse state to every Antibrain-tracked closure, including restoring
-                -- the game's original constants when Remove Fuse is initially off.
-                local fuseRemoved = nil
+                local fuseRemoved = false
                 local dirty = false
                 local setFuse = function(removed)
                     dirty = true
@@ -50340,9 +50346,7 @@ end
                     end)
                 end
             end
-
-            local finishThrow = explosions(run, access, throwable, settings)
-fuses(run, access, throwable, finishThrow, settings)
+            fuses(run, access, throwable, explosions(run, access, throwable, settings), settings)
 
 
 
@@ -64657,7 +64661,12 @@ return
 end
 local fighterState = innerContext.FighterState
 local counterSettings = v115.Data.NebulaCounter
-if fighterState.EnvironmentId == nil or not arg._enabled or (counterSettings ~= nil and counterSettings.Enabled == true) then
+local counterKeybind = type(counterSettings) == "table" and counterSettings.Keybind or nil
+local counterActive = type(counterSettings) == "table"
+    and counterSettings.Enabled == true
+    and type(counterKeybind) == "table"
+    and (counterKeybind.Kind == "Always" or counterKeybind.State == true)
+if fighterState.EnvironmentId == nil or not arg._enabled or counterActive then
 arg:_Reset()
 return
 end
