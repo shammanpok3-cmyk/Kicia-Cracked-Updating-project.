@@ -38329,8 +38329,11 @@ if arg._loadedTrove ~= nil then
 return v115.VoidOk
 end
 local v123 = v102(v122, "_fire_hitboxes")
-if v123 == nil then
-return v115.err("FireHitbox", "field_lookup", "_fire_hitboxes table not found on singleton")
+-- The game may expose this field as a Color3 (or another non-table value).
+-- FireHitbox only hooks a table, so skip this optional hook instead of
+-- passing an invalid value to setmetatable and aborting the entire startup.
+if type(v123) ~= "table" then
+return v115.VoidOk
 end
 local FireHitbox = v116.new("cosmetics.FireHitbox")
 arg._loadedTrove = FireHitbox
