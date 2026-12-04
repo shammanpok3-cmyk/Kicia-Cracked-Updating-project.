@@ -19961,7 +19961,7 @@ return bh.c
 end
 end
 do 
-local function fn35() tbl17 .a3();return{Movement={WalkSpeed={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},JumpPower={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=false,Invisible=false}},Flight={Enabled=false,Speed=100,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Sliding={Enabled=false,Speed=10,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},HyperSlide={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Mode="Multiplier",Speed=10},Noclip={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},AutoStrafe={Enabled=false,Speed=50,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},LongJump={Enabled=false,Keybind={State=false,Kind="Tap",Bind=nil,ShowInList=true,Invisible=false},Mode="Under Feet",Force=60,UpwardVelocity=20,Behind=8},MovementRecorder={Enabled=false,HideUI=false,HideNotifications=false,OpenDistance=3,RenderDistance=50,LookAlignSpeed=180,AlignSnapDistance=0.2,LookSmoothing=35,Record={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}},Replay={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}}}},NebulaCounter={Enabled=false,Mode="ue counter",Hud=true,KiciaCycleMs=50,KiciaFlyMs=25,KiciaBoost=100000,KiciaBoostMs=600,KiciaFlySpeed=15000,KiciaZigAmp=400,KiciaZigFreq=8,KiciaDepth=6,KiciaRadius=30,VoidSpeed=3000},Character={AntiAim={Enabled=false,Pitch="disabled",CustomPitch=0,Yaw="disabled",CustomYaw=0},Underground={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false}}},Removables={NoFlashbang=false,NoBurnEffect=false,NoAdsVignette=false,NoScopeOverlay=false,NoScopeReticle=false,NoGunTracers=false,NoMuzzleFlash=false,NoHitmarker=false},ThirdPerson={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},ShowReplica=false,RayCheck=false,X=3,Y=2,Z=6},CameraFov={Enabled=false,Value=70},StretchedResolution={Enabled=false,X=13,Y=10},CustomCrosshair={Enabled=false,Style="Lines",Image={Name="",Size=32,Transparency=0},Length=12,Thickness=2,Gap=6,Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}},Rotation={Enabled=false,Angle=0,Speed=90},Spread={Enabled=false,Range={Min=4,Max=16},Speed=3},Top={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Bottom={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Left={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Right={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Text={Enabled=false,Content="",Font="Inconsolata",Size=14,Offset=24,Color=ColorSequence.new(Color3.fromRGB(255,255,255)),Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}}},FollowTarget={Enabled=false,Mode="Crosshair",Speed=20,Damper=1,SnapDistance=5}},AnimationPlayer={Enabled=false,Animation="Cat Girl Bounce",CustomId="",Speed=1,Start=0,End=100},DeviceSpoof={Enabled=false,SpoofType="VR"},PlayerSpoofer={LocalPlayer={Name={Enabled=false,Value="Nosniy"},DisplayName={Enabled=false,Value="Nosniy"},Avatar={Enabled=false,Value="20349956"},Ping={Enabled=false,Value="Low"},Keys={Enabled=false,Value=999},EventCurrency={Enabled=false,Value=9999},Winstreak={Enabled=false,Value=999},Level={Enabled=false,Value=999},CasualWins={Enabled=false,Value=99999},RankedWins={Enabled=false,Value=9999},CasualWinPercent={Enabled=false,Value=100},RankedWinPercent={Enabled=false,Value=100},RankedElo={Enabled=false,Value=3600},LeaderboardRank={Enabled=false,Value=1},FavoriteMap={Enabled=false,Value="Arena"},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false,Value=true},RobloxEmployee={Enabled=false,Value=true},NosniyTeam={Enabled=false}},OtherPlayers={Name={Enabled=false,Value=""},DisplayName={Enabled=false,Value=""},Avatar={Enabled=false,Value=""},Winstreak={Enabled=false,Value=0},Level={Enabled=false,Value=0},CasualWins={Enabled=false,Value=0},RankedWins={Enabled=false,Value=0},CasualWinPercent={Enabled=false,Value=0},RankedWinPercent={Enabled=false,Value=0},RankedElo={Enabled=false,Value=0},LeaderboardRank={Enabled=false,Value=200},FavoriteMap={Enabled=false,Value=""},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false},RobloxEmployee={Enabled=false},NosniyTeam={Enabled=false}}}};end
+local function fn35() tbl17 .a3();return{Movement={WalkSpeed={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},JumpPower={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=false,Invisible=false}},Flight={Enabled=false,Speed=100,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Sliding={Enabled=false,Speed=10,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},HyperSlide={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Noclip={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},AutoStrafe={Enabled=false,Speed=50,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},LongJump={Enabled=false,Keybind={State=false,Kind="Tap",Bind=nil,ShowInList=true,Invisible=false},Mode="Under Feet",Force=60,UpwardVelocity=20,Behind=8},MovementRecorder={Enabled=false,HideUI=false,HideNotifications=false,OpenDistance=3,RenderDistance=50,LookAlignSpeed=180,AlignSnapDistance=0.2,LookSmoothing=35,Record={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}},Replay={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}}}},NebulaCounter={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Mode="ue counter",Hud=true,KiciaCycleMs=50,KiciaFlyMs=25,KiciaBoost=100000,KiciaBoostMs=600,KiciaFlySpeed=15000,KiciaZigAmp=400,KiciaZigFreq=8,KiciaDepth=6,KiciaRadius=30,VoidSpeed=3000},Character={AntiAim={Enabled=false,Pitch="disabled",CustomPitch=0,Yaw="disabled",CustomYaw=0},Underground={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false}}},Removables={NoFlashbang=false,NoBurnEffect=false,NoAdsVignette=false,NoScopeOverlay=false,NoScopeReticle=false,NoGunTracers=false,NoMuzzleFlash=false,NoHitmarker=false},ThirdPerson={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},ShowReplica=false,RayCheck=false,X=3,Y=2,Z=6},CameraFov={Enabled=false,Value=70},StretchedResolution={Enabled=false,X=13,Y=10},CustomCrosshair={Enabled=false,Style="Lines",Image={Name="",Size=32,Transparency=0},Length=12,Thickness=2,Gap=6,Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}},Rotation={Enabled=false,Angle=0,Speed=90},Spread={Enabled=false,Range={Min=4,Max=16},Speed=3},Top={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Bottom={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Left={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Right={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Text={Enabled=false,Content="",Font="Inconsolata",Size=14,Offset=24,Color=ColorSequence.new(Color3.fromRGB(255,255,255)),Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}}},FollowTarget={Enabled=false,Mode="Crosshair",Speed=20,Damper=1,SnapDistance=5}},AnimationPlayer={Enabled=false,Animation="Cat Girl Bounce",CustomId="",Speed=1,Start=0,End=100},DeviceSpoof={Enabled=false,SpoofType="VR"},PlayerSpoofer={LocalPlayer={Name={Enabled=false,Value="Nosniy"},DisplayName={Enabled=false,Value="Nosniy"},Avatar={Enabled=false,Value="20349956"},Ping={Enabled=false,Value="Low"},Keys={Enabled=false,Value=999},EventCurrency={Enabled=false,Value=9999},Winstreak={Enabled=false,Value=999},Level={Enabled=false,Value=999},CasualWins={Enabled=false,Value=99999},RankedWins={Enabled=false,Value=9999},CasualWinPercent={Enabled=false,Value=100},RankedWinPercent={Enabled=false,Value=100},RankedElo={Enabled=false,Value=3600},LeaderboardRank={Enabled=false,Value=1},FavoriteMap={Enabled=false,Value="Arena"},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false,Value=true},RobloxEmployee={Enabled=false,Value=true},NosniyTeam={Enabled=false}},OtherPlayers={Name={Enabled=false,Value=""},DisplayName={Enabled=false,Value=""},Avatar={Enabled=false,Value=""},Winstreak={Enabled=false,Value=0},Level={Enabled=false,Value=0},CasualWins={Enabled=false,Value=0},RankedWins={Enabled=false,Value=0},CasualWinPercent={Enabled=false,Value=0},RankedWinPercent={Enabled=false,Value=0},RankedElo={Enabled=false,Value=0},LeaderboardRank={Enabled=false,Value=200},FavoriteMap={Enabled=false,Value=""},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false},RobloxEmployee={Enabled=false},NosniyTeam={Enabled=false}}}};end
 
 tbl17.bi = function()
 local bi = tbl17.cache.bi
@@ -56841,8 +56841,10 @@ _multiplier = 1,
 _slidingMultiplierEnabled = v86[153],
 _slidingMultiplier = 1,
 _hyperSlideEnabled = false,
-_hyperSlideMode = "Multiplier",
-_hyperSlideSpeed = 10,
+_hyperSlideGeneration = 0,
+_hyperSlideConnection = nil,
+_hyperSlidePart = nil,
+_hyperSlideMechanics = nil,
 }
 
 setmetatable(tbl18, index2)
@@ -56867,18 +56869,8 @@ tbl18._trove:Connect(v115:GetPropertyChangedSignal({ "Movement", "Sliding", "Spe
 tbl18:SetSlidingMultiplier(arg)
 end)
 
-tbl18._trove:Connect(v115:GetPropertyChangedSignal({ "Movement", "HyperSlide", "Mode" }), function(arg)
-tbl18:SetHyperSlideMode(arg)
-end)
-
-tbl18._trove:Connect(v115:GetPropertyChangedSignal({ "Movement", "HyperSlide", "Speed" }), function(arg)
-tbl18:SetHyperSlideSpeed(arg)
-end)
-
 tbl18:SetMultiplier(v115.Data.Movement.WalkSpeed.Speed)
 tbl18:SetSlidingMultiplier(v115.Data.Movement.Sliding.Speed)
-tbl18:SetHyperSlideMode(v115.Data.Movement.HyperSlide.Mode)
-tbl18:SetHyperSlideSpeed(v115.Data.Movement.HyperSlide.Speed)
 return tbl18
 end
 
@@ -56912,15 +56904,6 @@ debug.setupvalue(v120, v121, setmetatable({}, { __index = function(arg2, arg3)
 if arg3 == "BASE_WALKSPEED" then
 local baseWalkspeed = v102(v122, "BASE_WALKSPEED")
 if debug.info(3, "n") == "Slide" then
-if arg._hyperSlideEnabled then
-local speed = math.max(1, tonumber(arg._hyperSlideSpeed) or 10)
-if arg._hyperSlideMode == "Additive" then
-return baseWalkspeed + speed
-elseif arg._hyperSlideMode == "Override" then
-return speed
-end
-return baseWalkspeed * speed
-end
 if arg._slidingMultiplierEnabled then
 return baseWalkspeed * arg._slidingMultiplier
 end
@@ -56961,18 +56944,88 @@ return arg:_AttemptLoadHook()
 end
 
 index2.SetHyperSlideEnabled = function(arg, enabled)
-arg._hyperSlideEnabled = enabled == true
-return arg:_AttemptLoadHook()
+enabled = enabled == true
+if arg._hyperSlideEnabled == enabled then
+return v117.VoidOk
+end
+arg._hyperSlideEnabled = enabled
+arg._hyperSlideGeneration = (arg._hyperSlideGeneration or 0) + 1
+local generation = arg._hyperSlideGeneration
+
+if not enabled then
+if arg._hyperSlideConnection then
+arg._hyperSlideConnection:Disconnect()
+arg._hyperSlideConnection = nil
+end
+if arg._hyperSlidePart then
+arg._hyperSlidePart:Destroy()
+arg._hyperSlidePart = nil
+end
+arg._hyperSlideMechanics = nil
+return v117.VoidOk
 end
 
-index2.SetHyperSlideMode = function(arg, mode)
-arg._hyperSlideMode = mode or "Multiplier"
-return arg:_AttemptLoadHook()
+task.spawn(function()
+while arg._hyperSlideEnabled and generation == arg._hyperSlideGeneration and not game:IsLoaded() do
+task.wait(0.1)
+end
+if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+task.wait(2)
+if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
 end
 
-index2.SetHyperSlideSpeed = function(arg, speed)
-arg._hyperSlideSpeed = speed or 10
-return arg:_AttemptLoadHook()
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local localPlayer = players.LocalPlayer
+local controllers = localPlayer:WaitForChild("PlayerScripts"):WaitForChild("Controllers", 8)
+if controllers then
+local mechanicsModule = controllers:WaitForChild("MechanicsController", 8)
+if mechanicsModule then
+local ok, mechanics = pcall(require, mechanicsModule)
+if ok then
+arg._hyperSlideMechanics = mechanics
+end
+end
+end
+
+if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+
+local ceilingPart = Instance.new("Part")
+ceilingPart.Name = "HyperSlideCeiling"
+ceilingPart.Size = Vector3.new(8, 0.3, 8)
+ceilingPart.Anchored = true
+ceilingPart.CanCollide = true
+ceilingPart.Transparency = 1
+ceilingPart.CanQuery = false
+ceilingPart.CanTouch = false
+ceilingPart.Material = Enum.Material.SmoothPlastic
+ceilingPart.Parent = workspace
+arg._hyperSlidePart = ceilingPart
+
+arg._hyperSlideConnection = runService.RenderStepped:Connect(function()
+if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+
+local mechanics = arg._hyperSlideMechanics
+if mechanics and mechanics._sliding_cooldown and mechanics._sliding_cooldown > 0 then
+mechanics._sliding_cooldown = 0
+end
+
+local character = localPlayer.Character
+local root = character and character:FindFirstChild("HumanoidRootPart")
+if root and arg._hyperSlidePart then
+arg._hyperSlidePart.CFrame = CFrame.new(root.Position + Vector3.new(0, 2.42, 0))
+end
+end)
+end)
+
+return v117.VoidOk
 end
 
 index2.Destroy = function(arg)
@@ -60165,7 +60218,7 @@ return ii.c
 end
 end
 do 
-local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});counterMovement:AddToggle({Label="Enable Counter",Config={"NebulaCounter","Enabled"}});counterMovement:AddDropdown({Label="Mode",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterMovement:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterMovement:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterMovement:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterMovement:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterMovement:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterMovement:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
+local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
 
 tbl17.ij = function()
 local ij = tbl17.cache.ij
@@ -60968,7 +61021,7 @@ return is.c
 end
 end
 do 
-local function fn35() tbl17 .aE();local I= tbl17 .h6();local function l(W,N,P,a,e)W:AddGroup({Source=I(W,N,{"Always","Toggle","Hold"},{"Movement",P},a)}):AddSlider({Label=e.Label,Min=e.Min,Max=e.Max,Step=e.Step,Config={"Movement",P,"Speed"}});end;return function(W)local N,P=W:AddSection({Title="Ground",Side="left"}),W:AddSection({Title="Air",Side="right"});l(N,"Walk Speed","WalkSpeed",true,{Label="Multiplier",Min=1,Max=10,Step=0.01});l(N,"Sliding","Sliding",true,{Label="Multiplier",Min=1,Max=10,Step=0.01});local H=N:AddGroup({Source=I(N,"Hyper Slide",{"Always","Toggle","Hold"},{"Movement","HyperSlide"},true)});H:AddDropdown({Label="Mode",Options={"Multiplier","Additive","Override"},Config={"Movement","HyperSlide","Mode"}});H:AddSlider({Label="Speed",Min=1,Max=100,Step=0.1,Config={"Movement","HyperSlide","Speed"}});I(N,"Noclip",{"Always","Toggle","Hold"},{"Movement","Noclip"},true);l(N,"Auto Strafe","AutoStrafe",true,{Label="Speed",Min=1,Max=200});l(P,"Jump Power","JumpPower",false,{Label="Multiplier",Min=0.1,Max=10,Step=0.01});l(P,"Flight","Flight",true,{Label="Speed",Min=25,Max=500});P:AddToggle({Label="Infinite Double Jumps",Config={"ItemModifiers","InfiniteDoubleJumps"}});N=P:AddGroup({Source=I(P,"Long Jump",{"Tap"},{"Movement","LongJump"},true)});N:AddDropdown({Label="Mode",Options={"Under Feet","Camera Look"},Config={"Movement","LongJump","Mode"}});N:AddSlider({Label="Force",Min=0,Max=300,Config={"Movement","LongJump","Force"}});N:AddSlider({Label="Upward Velocity",Min=0,Max=200,Config={"Movement","LongJump","UpwardVelocity"}});N:AddSlider({Label="Behind Offset",Min=0,Max=8,Step=0.1,Config={"Movement","LongJump","Behind"}});end;end
+local function fn35() tbl17 .aE();local I= tbl17 .h6();local function l(W,N,P,a,e)W:AddGroup({Source=I(W,N,{"Always","Toggle","Hold"},{"Movement",P},a)}):AddSlider({Label=e.Label,Min=e.Min,Max=e.Max,Step=e.Step,Config={"Movement",P,"Speed"}});end;return function(W)local N,P=W:AddSection({Title="Ground",Side="left"}),W:AddSection({Title="Air",Side="right"});l(N,"Walk Speed","WalkSpeed",true,{Label="Multiplier",Min=1,Max=10,Step=0.01});l(N,"Sliding","Sliding",true,{Label="Multiplier",Min=1,Max=10,Step=0.01});N:AddGroup({Source=I(N,"Hyper Slide",{"Always","Toggle","Hold"},{"Movement","HyperSlide"},true)});I(N,"Noclip",{"Always","Toggle","Hold"},{"Movement","Noclip"},true);l(N,"Auto Strafe","AutoStrafe",true,{Label="Speed",Min=1,Max=200});l(P,"Jump Power","JumpPower",false,{Label="Multiplier",Min=0.1,Max=10,Step=0.01});l(P,"Flight","Flight",true,{Label="Speed",Min=25,Max=500});P:AddToggle({Label="Infinite Double Jumps",Config={"ItemModifiers","InfiniteDoubleJumps"}});N=P:AddGroup({Source=I(P,"Long Jump",{"Tap"},{"Movement","LongJump"},true)});N:AddDropdown({Label="Mode",Options={"Under Feet","Camera Look"},Config={"Movement","LongJump","Mode"}});N:AddSlider({Label="Force",Min=0,Max=300,Config={"Movement","LongJump","Force"}});N:AddSlider({Label="Upward Velocity",Min=0,Max=200,Config={"Movement","LongJump","UpwardVelocity"}});N:AddSlider({Label="Behind Offset",Min=0,Max=8,Step=0.1,Config={"Movement","LongJump","Behind"}});end;end
 
 tbl17.it = function()
 local it = tbl17.cache.it
