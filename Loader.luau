@@ -50306,7 +50306,10 @@ end
                     fuse(executorGetproto(throwable._CreateTractoryVisual, 1), '_cook_detonate_delay', '\0')
                 end)
 
-                local fuseRemoved = false
+                -- Start unsynchronized so the first Heartbeat applies the selected
+                -- fuse state to every Antibrain-tracked closure, including restoring
+                -- the game's original constants when Remove Fuse is initially off.
+                local fuseRemoved = nil
                 local dirty = false
                 local setFuse = function(removed)
                     dirty = true
