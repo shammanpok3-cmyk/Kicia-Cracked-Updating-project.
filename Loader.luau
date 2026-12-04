@@ -30496,7 +30496,12 @@ end
 
 index2._UpdateNebulaCounter = function(arg, dt)
 local settings = v115.Data.NebulaCounter
-local enabled = settings ~= nil and settings.Enabled == true
+local keybind = settings ~= nil and settings.Keybind or nil
+-- Enabled is the master switch; Keybind.State is the live Always/Toggle/Hold state.
+local enabled = settings ~= nil
+    and settings.Enabled == true
+    and type(keybind) == "table"
+    and keybind.State == true
 tbl17.counterActive = enabled
 arg._counterHud.Visible = enabled and settings.Hud ~= false
 if not enabled then
