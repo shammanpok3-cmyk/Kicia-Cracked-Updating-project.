@@ -3,40 +3,13 @@ local __kiciaRagebotAttacking = false
 if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
 
--- Singleton carrier via _G. rawget/rawset bypass any __index/__newindex
--- metamethods the game side may have installed on the global table.
-local rawget, rawset = rawget, rawset
-local _G_KEY = "__KiciaRebuild"
-do
-    local existing = rawget(_G, _G_KEY)
-    if type(existing) == "table" and type(existing.Unload) == "function" then
-        pcall(existing.Unload)
-    end
+if getgenv().KiciaRebuild and getgenv().KiciaRebuild.Unload then
+    pcall(getgenv().KiciaRebuild.Unload)
 end
-
 local K: { [string]: any } = { connections = {}, cleanups = {}, destroyed = false }
-rawset(_G, _G_KEY, K)
+getgenv().KiciaRebuild = K
 
--- Probe executor globals without getgenv().
--- Pass 1: rawget on _G — works on UNC-compliant executors where _G is the
---         executor env.
--- Pass 2: load() trick — load() inherits the executor's upvalue environment,
---         so it resolves names that live there even when _G is a separate table
---         (Synapse X, some others). Falls back cleanly to nil.
-local function probeGlobal(names: {string}): ((...any) -> ...any)?
-    for _, name in ipairs(names) do
-        local v = rawget(_G, name)
-        if type(v) == "function" then return v end
-    end
-    for _, name in ipairs(names) do
-        local ok, fn = pcall(load, "return " .. name)
-        if ok and type(fn) == "function" then
-            local ok2, result = pcall(fn)
-            if ok2 and type(result) == "function" then return result end
-        end
-    end
-    return nil
-end
+
 
 function K.Unload()
     if K.destroyed then return end
@@ -46,7 +19,7 @@ function K.Unload()
     end
     for _, f in ipairs(K.cleanups) do pcall(f) end
     if K.GlobalTrove then pcall(function() K.GlobalTrove:Destroy() end) end
-    if rawget(_G, _G_KEY) == K then rawset(_G, _G_KEY, nil) end
+    if getgenv().KiciaRebuild == K then getgenv().KiciaRebuild = nil end
 end
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -63,14 +36,19 @@ local _SoundService = game:GetService("SoundService")
 local _Lighting = game:GetService("Lighting")
 local _player = Players.LocalPlayer
 
-function K.fn(name: string): ((...any) -> ...any)?
-    return probeGlobal({ name })
+local rawget, rawset = rawget, rawset
+
+function K.fn(name)
+    local v
+    pcall(function() v = getgenv()[name] end)
+    if type(v) ~= "function" then pcall(function() v = getgenv()[name] end) end
+    return type(v) == "function" and v or nil
 end
 
-local getthreadidentity_ = probeGlobal({ "getthreadidentity", "getidentity" })
-local setthreadidentity_ = probeGlobal({ "setthreadidentity", "setidentity" })
-local _sethiddenproperty  = probeGlobal({ "sethiddenproperty" })
-local gethui_             = probeGlobal({ "gethui" })
+local getthreadidentity_ = K.fn("getthreadidentity") or K.fn("getidentity")
+local setthreadidentity_ = K.fn("setthreadidentity") or K.fn("setidentity")
+local _sethiddenproperty = K.fn("sethiddenproperty")
+local gethui_ = K.fn("gethui")
 local function identity(n)
     if not setthreadidentity_ then return function() end end
     local old = getthreadidentity_ and getthreadidentity_() or nil
@@ -435,8 +413,10 @@ local setclipboard = K.fn("setclipboard") or K.fn("toclipboard") or function() e
 --  Rivals AC bypass - derived from session analysis (message-4 / 11-22).
 --==========================================================================
 do
+	local _genv = getgenv()
 	local function _get(name)
-		return probeGlobal({ name })
+		local v = _genv[name]
+		return type(v) == "function" and v or nil
 	end
 
 	local _setstackhidden = _get("setstackhidden")
@@ -484,17 +464,9 @@ do
 end
 
 local InstanceHandle
-do
-    local v = rawget(_G, "InstanceHandle")
-    if type(v) ~= "table" then
-        local ok, fn = pcall(load, "return InstanceHandle")
-        if ok and type(fn) == "function" then
-            local ok2, r = pcall(fn)
-            if ok2 and type(r) == "table" then v = r end
-        end
-    end
-    InstanceHandle = v or { new = function(x) return x end }
-end
+pcall(function() InstanceHandle = getgenv().InstanceHandle end)
+if InstanceHandle == nil then pcall(function() InstanceHandle = getgenv().InstanceHandle end) end
+if InstanceHandle == nil then InstanceHandle = { new = function(x) return x end } end
 
 
 
@@ -17957,7 +17929,7 @@ local marker = "kiciarebuild/rerun_after_teleport.txt"
 local url = "https://raw.githubusercontent.com/shammanpok3-cmyk/Kicia-Cracked-Updating-project./refs/heads/main/Loader.luau"
 local read = K.fn("readfile")
 local write = K.fn("writefile")
-local synApi = rawget(_G, "syn")
+local synApi = getgenv().syn
 local queue = K.fn("queue_on_teleport") or K.fn("queueonteleport")
     or (type(synApi) == "table" and synApi.queue_on_teleport)
 local queued = false
@@ -17978,8 +17950,7 @@ local function setQueueEnabled(enabled)
         end
         local payload = string.format([[if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
-local rawget = rawget
-local read = rawget(_G, "readfile") or readfile
+local read = getgenv().readfile or readfile
 local ok, enabled = pcall(read, %q)
 if ok and enabled == "1" then
     local loaded, err = pcall(function() loadstring(game:HttpGet(%q))() end)
@@ -61716,7 +61687,7 @@ return je.c
 end
 end
 do 
-local function fn35()local I,W= tbl17 .bG(), tbl17 .aE(); tbl17 .hN();local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer;return function(l)if rawget(_G,"KhForceMobileUi")==true then W.ForceMobileLayout();end;local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload();end});e:Add(t);local I=l.PlayerIdentities;t:SetWatermarkUsername(I:GetPresented(T));e:Connect(I.IdentityChanged,function(W)if W==T then t:SetWatermarkUsername(I:GetPresented(T));end;end);P(l,t);E(l,t);c(l,t);N(l,t);p(l,t);a(l,t);t:AddSettingsTab();t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true);end;end
+local function fn35()local I,W= tbl17 .bG(), tbl17 .aE(); tbl17 .hN();local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer;return function(l)if getgenv().KhForceMobileUi==true then W.ForceMobileLayout();end;local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload();end});e:Add(t);local I=l.PlayerIdentities;t:SetWatermarkUsername(I:GetPresented(T));e:Connect(I.IdentityChanged,function(W)if W==T then t:SetWatermarkUsername(I:GetPresented(T));end;end);P(l,t);E(l,t);c(l,t);N(l,t);p(l,t);a(l,t);t:AddSettingsTab();t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true);end;end
 
 tbl17.jf = function()
 local jf = tbl17.cache.jf
