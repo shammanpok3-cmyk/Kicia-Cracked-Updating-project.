@@ -56948,6 +56948,7 @@ enabled = enabled == true
 if arg._hyperSlideEnabled == enabled then
 return v117.VoidOk
 end
+
 arg._hyperSlideEnabled = enabled
 arg._hyperSlideGeneration = (arg._hyperSlideGeneration or 0) + 1
 local generation = arg._hyperSlideGeneration
@@ -56965,56 +56966,26 @@ arg._hyperSlideMechanics = nil
 return v117.VoidOk
 end
 
-task.spawn(function()
-while arg._hyperSlideEnabled and generation == arg._hyperSlideGeneration and not game:IsLoaded() do
-task.wait(0.1)
-end
-if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
-return
-end
-task.wait(2)
-if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
-return
-end
-
 local players = game:GetService("Players")
 local runService = game:GetService("RunService")
 local localPlayer = players.LocalPlayer
-local controllers = localPlayer:WaitForChild("PlayerScripts"):WaitForChild("Controllers", 8)
-if controllers then
-local mechanicsModule = controllers:WaitForChild("MechanicsController", 8)
-if mechanicsModule then
-local ok, mechanics = pcall(require, mechanicsModule)
-if ok then
-arg._hyperSlideMechanics = mechanics
-end
-end
-end
 
-if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
-return
-end
-
+-- Activate the collision ceiling immediately; module lookup runs separately.
 local ceilingPart = Instance.new("Part")
 ceilingPart.Name = "HyperSlideCeiling"
 ceilingPart.Size = Vector3.new(8, 0.3, 8)
 ceilingPart.Anchored = true
 ceilingPart.CanCollide = true
-ceilingPart.Transparency = 1
 ceilingPart.CanQuery = false
 ceilingPart.CanTouch = false
+ceilingPart.Transparency = 1
 ceilingPart.Material = Enum.Material.SmoothPlastic
 ceilingPart.Parent = workspace
 arg._hyperSlidePart = ceilingPart
 
-arg._hyperSlideConnection = runService.RenderStepped:Connect(function()
+local function updateHyperSlide()
 if not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
 return
-end
-
-local mechanics = arg._hyperSlideMechanics
-if mechanics and mechanics._sliding_cooldown and mechanics._sliding_cooldown > 0 then
-mechanics._sliding_cooldown = 0
 end
 
 local character = localPlayer.Character
@@ -57022,7 +56993,46 @@ local root = character and character:FindFirstChild("HumanoidRootPart")
 if root and arg._hyperSlidePart then
 arg._hyperSlidePart.CFrame = CFrame.new(root.Position + Vector3.new(0, 2.42, 0))
 end
-end)
+
+local mechanics = arg._hyperSlideMechanics
+if mechanics and mechanics._sliding_cooldown and mechanics._sliding_cooldown > 0 then
+mechanics._sliding_cooldown = 0
+end
+end
+
+updateHyperSlide()
+arg._hyperSlideConnection = runService.PreSimulation:Connect(updateHyperSlide)
+
+-- Optional mechanics lookup cannot hold up the collision ceiling.
+task.spawn(function()
+local playerScripts = localPlayer:FindFirstChild("PlayerScripts")
+if not playerScripts then
+playerScripts = localPlayer:WaitForChild("PlayerScripts", 8)
+end
+if not playerScripts or not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+
+local controllers = playerScripts:FindFirstChild("Controllers")
+if not controllers then
+controllers = playerScripts:WaitForChild("Controllers", 8)
+end
+if not controllers or not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+
+local mechanicsModule = controllers:FindFirstChild("MechanicsController")
+if not mechanicsModule then
+mechanicsModule = controllers:WaitForChild("MechanicsController", 8)
+end
+if not mechanicsModule or not arg._hyperSlideEnabled or generation ~= arg._hyperSlideGeneration then
+return
+end
+
+local ok, mechanics = pcall(require, mechanicsModule)
+if ok and arg._hyperSlideEnabled and generation == arg._hyperSlideGeneration then
+arg._hyperSlideMechanics = mechanics
+end
 end)
 
 return v117.VoidOk
