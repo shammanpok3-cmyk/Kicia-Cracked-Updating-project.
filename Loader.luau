@@ -59989,7 +59989,7 @@ return hl.c
 end
 end
 do 
-local function fn35() tbl17 .aE();return function(l)local section=l:AddSection({Title="Anti Katana",Side="left"});section:AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});section:AddToggle({Label="Mobile shoot button",Tooltip="Turn the native mobile shoot button blue while auto-shoot features fire (excluding Ragebot).",Config={"MobileShootButton"}});end;end
+local function fn35() tbl17 .aE();return function(l)local section=l:AddSection({Title="Anti Katana",Side="left"});section:AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});local mobileSection=l:AddSection({Title="Mobile Anti Visual For Auto Shoot",Side="left"});mobileSection:AddToggle({Label="Enabled",Tooltip="Turn the native mobile shoot button blue while auto-shoot features fire (excluding Ragebot).",Config={"MobileShootButton"}});end;end
 
 tbl17.hO = function()
 local ho = tbl17.cache.hO
