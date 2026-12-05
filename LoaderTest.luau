@@ -15069,9 +15069,8 @@ imageLabel.Position = UDim2.fromScale(0.5, 0.5)
 local iconSize = page.TabIconSize
 local iconAssetId = string.match(arg5.Icon, "%d+")
 if iconAssetId == "111035196206285" or iconAssetId == "92155700308552" or iconAssetId == "108207188441273" or iconAssetId == "117069562646150" then
--- These four Model Changer icons contain extra transparent padding, so
--- enlarge only them without changing the size of any other tab icon.
-iconSize = math.floor(page.TabIconSize * 1.35 + 0.5)
+-- Keep the four Model Changer sub-tab icons at their requested native size.
+iconSize = 18
 end
 imageLabel.Size = UDim2.fromOffset(iconSize, iconSize)
 imageLabel.BorderSizePixel = 0
@@ -62620,11 +62619,11 @@ local function buildModelChanger(_, menu)
     local melee = misc:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Model Changer - Coming soon."}):Grid({Columns=2})
     local utility = misc:AddTab({Label="Utility", Icon="rbxassetid://117069562646150", Description="Model Changer - Utility replacements."}):Grid({Columns=2})
 
-    primary:AddSection({Title="Model Changer - Primary", Side="left"})
     secondary:AddSection({Title="Coming Soon", Side="left"})
     melee:AddSection({Title="Coming Soon", Side="left"})
+    utility:AddSection({Title="Coming Soon", Side="left"})
 
-    local section = utility:AddSection({Title="Monster Over Default War Horn", Side="left"})
+    local section = primary:AddSection({Title="Eyething Boneclaw Rifle", Side="left"})
     local enabled = false
     local generation = 0
     local descendantConnection = nil
@@ -62632,87 +62631,51 @@ local function buildModelChanger(_, menu)
     local cacheFolder = "kiciarebuild/rivals/model_changer"
     tbl17.w().ensureStorageDirectories(cacheFolder)
 
-    -- Replacement data is kept in JSON; the Lua engine below interprets each rule.
+    -- The replacement configuration is data-only; the engine below interprets each rule.
     local HttpService = cloneref(game:GetService("HttpService"))
     local replacementJson = [=[
 {
   "replacement_rules": [
     {
-      "type": "group",
-      "name": "Body",
-      "expanded": true,
-      "children": [
-        {
-          "name": "Monster Body",
-          "replace_ids": [70494501482896],
-          "mode": "cdn",
-          "enabled": true,
-          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj"
-        },
-        {
-          "name": "Monster Logo",
-          "replace_ids": [70528849669897],
-          "mode": "cdn",
-          "enabled": true,
-          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj"
-        }
-      ]
+      "name": "boneclaw body",
+      "replace_ids": [12613284249],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20body.obj"
     },
     {
-      "type": "group",
-      "name": "Animation",
-      "expanded": true,
-      "children": [
-        {
-          "name": "Mns Animation [1]",
-          "replace_ids": [81951883744250],
-          "mode": "id",
-          "enabled": true,
-          "with_id": 106136416209642
-        },
-        {
-          "name": "Mns Animation [2]",
-          "replace_ids": [78544849697314],
-          "mode": "id",
-          "enabled": true,
-          "with_id": 134840101984538
-        },
-        {
-          "name": "Mns Animation [3]",
-          "replace_ids": [108185321380462],
-          "mode": "id",
-          "enabled": true,
-          "with_id": 116339164768827
-        },
-        {
-          "name": "Mns Animation [4]",
-          "replace_ids": [118241731290742],
-          "mode": "id",
-          "enabled": true,
-          "with_id": 134433050302557
-        },
-        {
-          "name": "Mns Use",
-          "replace_ids": [73325703605178, 94406584083681],
-          "mode": "cdn",
-          "enabled": true,
-          "cdn_url": "https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3"
-        }
-      ]
+      "name": "REMOVE",
+      "replace_ids": [12613284036, 12613283569, 12613284768, 12613283355],
+      "mode": "id",
+      "enabled": true
     },
     {
-      "type": "group",
-      "name": "Icon",
-      "expanded": true,
-      "children": [
-        {
-          "name": "Monster Icon",
-          "replace_ids": [104600246515190],
-          "mode": "cdn",
-          "enabled": true,
-          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true"
-        }
-      ]
+      "name": "mag",
+      "replace_ids": [12613284529],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20mag.obj"
+    },
+    {
+      "name": "boneclaw shoot",
+      "replace_ids": [13087362838],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20boneclaw.mp3"
+    },
+    {
+      "name": "asset replace",
+      "replace_ids": [17160682738],
+      "mode": "id",
+      "enabled": true,
+      "with_id": 100015754284323
+    },
+    {
+      "name": "upper",
+      "replace_ids": [14652718299],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20eyes.obj"
     }
   ]
 }
@@ -62722,74 +62685,43 @@ local function buildModelChanger(_, menu)
         return HttpService:JSONDecode(replacementJson)
     end)
     if not decodedOk or type(replacementConfig) ~= "table" then
-        error("[Kicia] Monster replacement JSON could not be decoded: " .. tostring(replacementConfig))
+        error("[Kicia] Boneclaw replacement JSON could not be decoded: " .. tostring(replacementConfig))
     end
 
-    local replacementLookup = {
-        MeshId = {},
-        AnimationId = {},
-        SoundId = {},
-        Image = {},
-        Texture = {},
-    }
+    local replacementLookup = {}
     local cdnRules = {}
     local customAssets = {}
-    local matchCounts = {Body=0, Logo=0, Animation=0, Sound=0, Icon=0}
+    local meshParts = setmetatable({}, {__mode="k"})
+    local meshTemplates = {}
+    local watchedProperties = setmetatable({}, {__mode="k"})
+    local propertyConnections = {}
     local countedMatches = setmetatable({}, {__mode="k"})
+    local matchCounts = {}
+    local applyToObject
 
-    for _, group in ipairs(replacementConfig.replacement_rules or {}) do
-        if group.type == "group" then
-            for _, rule in ipairs(group.children or {}) do
-                if rule.enabled == true then
-                    rule._group = group.name
-                    if group.name == "Body" then
-                        rule._property = "MeshId"
-                        rule._countKey = rule.name == "Monster Logo" and "Logo" or "Body"
-                    elseif group.name == "Animation" then
-                        if rule.mode == "id" then
-                            rule._property = "AnimationId"
-                            rule._countKey = "Animation"
-                        elseif rule.mode == "cdn" then
-                            rule._property = "SoundId"
-                            rule._countKey = "Sound"
-                        end
-                    elseif group.name == "Icon" then
-                        rule._property = "Image"
-                        rule._countKey = "Icon"
-                    end
-
-                    if rule._property then
-                        local targets = {rule._property}
-                        if group.name == "Icon" then
-                            targets = {"Image", "Texture"}
-                        end
-                        for _, property in ipairs(targets) do
-                            for _, replaceId in ipairs(rule.replace_ids or {}) do
-                                replacementLookup[property][tostring(replaceId)] = rule
-                            end
-                        end
-                    end
-
-                    if rule.mode == "cdn" and type(rule.cdn_url) == "string" then
-                        local slug = string.lower(rule.name or "asset"):gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
-                        local extension = rule.cdn_url:match("%.([%w]+)[%?]") or rule.cdn_url:match("%.([%w]+)$") or "bin"
-                        extension = string.lower(extension) == "obj" and "mesh" or string.lower(extension)
-                        rule._path = cacheFolder .. "/" .. slug .. "." .. extension
-                        cdnRules[#cdnRules + 1] = rule
-                    end
+    for _, rule in ipairs(replacementConfig.replacement_rules or {}) do
+        if rule.enabled == true then
+            rule._remove = rule.mode == "id" and rule.with_id == nil
+            if rule.mode == "cdn" and type(rule.cdn_url) == "string" then
+                local extension = rule.cdn_url:match("%.([%w]+)[%?]") or rule.cdn_url:match("%.([%w]+)$") or "bin"
+                rule._extension = string.lower(extension)
+                if rule._extension == "obj" then
+                    rule._property = "MeshId"
+                elseif rule._extension == "mp3" then
+                    rule._property = "SoundId"
+                else
+                    rule._property = "Image"
                 end
+                local slug = string.lower(rule.name or "asset"):gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+                local cacheExtension = rule._extension == "obj" and "mesh" or rule._extension
+                rule._path = cacheFolder .. "/" .. slug .. "." .. cacheExtension
+                cdnRules[#cdnRules + 1] = rule
+            end
+            matchCounts[rule.name] = 0
+            for _, replaceId in ipairs(rule.replace_ids or {}) do
+                replacementLookup[tostring(replaceId)] = rule
             end
         end
-    end
-
-    local function recordMatch(object, rule)
-        local kind = rule and rule._countKey
-        if not kind then return end
-        local previous = countedMatches[object]
-        if previous == kind then return end
-        if previous and matchCounts[previous] then matchCounts[previous] -= 1 end
-        countedMatches[object] = kind
-        if matchCounts[kind] then matchCounts[kind] += 1 end
     end
 
     local function assetId(value)
@@ -62798,8 +62730,7 @@ local function buildModelChanger(_, menu)
         return string.match(value, "%d+")
     end
 
-
-    -- Convert OBJ text into the custom mesh format used by keyaug_skin.lua.
+    -- Convert OBJ text into the custom mesh format used by the existing Kicia mesh loader.
     local function objToMesh(source)
         local vertices, uvs, normals, output = {}, {}, {}, {}
         local triangles, faces = 0, 0
@@ -62881,7 +62812,7 @@ local function buildModelChanger(_, menu)
         local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
         local makeFolder = K.fn("makefolder")
         if not write or not getAsset then
-            warn("[Kicia] Monster replacement needs writefile and getcustomasset/getsynasset.")
+            warn("[Kicia] Boneclaw replacement needs writefile and getcustomasset/getsynasset.")
             return nil
         end
         if makeFolder then pcall(makeFolder, cacheFolder) end
@@ -62893,10 +62824,10 @@ local function buildModelChanger(_, menu)
         if not exists then
             local data = downloadAsset(rule.cdn_url)
             if type(data) ~= "string" or #data == 0 then
-                warn("[Kicia] Monster asset download failed: " .. rule.name)
+                warn("[Kicia] Boneclaw asset download failed: " .. rule.name)
                 return nil
             end
-            if rule.cdn_url:match("%.obj([%?].*)?$") then
+            if rule._extension == "obj" then
                 local converted, triangleCount = objToMesh(data)
                 if not converted then
                     warn("[Kicia] OBJ conversion failed (no valid faces): " .. rule.name)
@@ -62904,33 +62835,27 @@ local function buildModelChanger(_, menu)
                 end
                 data = converted
                 if triangleCount > 20000 then
-                    warn("[Kicia] Monster OBJ exceeds 20k triangles; the runtime may reject it.")
+                    warn("[Kicia] Boneclaw OBJ exceeds 20k triangles; the runtime may reject it.")
                 end
             end
             local wrote, writeResult = pcall(write, rule._path, data)
             if not wrote or writeResult == false then
-                warn("[Kicia] Could not cache Monster asset: " .. rule.name)
+                warn("[Kicia] Could not cache Boneclaw asset: " .. rule.name)
                 return nil
             end
         end
         local ok, registered = pcall(getAsset, rule._path)
         if not ok or type(registered) ~= "string" or registered == "" then
-            warn("[Kicia] Could not register Monster asset: " .. rule.name)
+            warn("[Kicia] Could not register Boneclaw asset: " .. rule.name)
             return nil
         end
         customAssets[rule] = registered
         return registered
     end
 
-    local meshParts = setmetatable({}, {__mode="k"})
-    local meshTemplates = {}
-    local watchedProperties = setmetatable({}, {__mode="k"})
-    local propertyConnections = {}
-    local applyToObject
-
     local function rememberAndSet(object, property, replacement)
         local ok, current = pcall(function() return object[property] end)
-        if not ok or type(current) ~= "string" then return end
+        if not ok or current == nil then return end
         local saved = originals[object]
         if not saved then saved = {}; originals[object] = saved end
         if saved[property] == nil then saved[property] = {Original=current, Applied=replacement} end
@@ -62943,27 +62868,43 @@ local function buildModelChanger(_, menu)
         local watched = watchedProperties[object]
         if not watched then watched = {}; watchedProperties[object] = watched end
         if watched[property] then return end
-        watched[property] = true
         local ok, connection = pcall(function()
             return object:GetPropertyChangedSignal(property):Connect(function()
                 if enabled and applyToObject then task.defer(applyToObject, object) end
             end)
         end)
-        if ok and connection then propertyConnections[#propertyConnections + 1] = connection end
+        if ok and connection then
+            watched[property] = true
+            propertyConnections[#propertyConnections + 1] = connection
+        end
+    end
+
+    local function hideMatchedObject(object)
+        if object:IsA("MeshPart") or object:IsA("BasePart") then
+            rememberAndSet(object, "LocalTransparencyModifier", 1)
+        elseif object:IsA("SpecialMesh") then
+            rememberAndSet(object, "Scale", Vector3.zero)
+        elseif object:IsA("Decal") or object:IsA("Texture") then
+            rememberAndSet(object, "Transparency", 1)
+        elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
+            rememberAndSet(object, "ImageTransparency", 1)
+        elseif object:IsA("Sound") then
+            rememberAndSet(object, "Volume", 0)
+        end
     end
 
     local function applyMeshPart(object, rule)
         local asset = customAssets[rule]
         if not asset then return end
-
-        -- Keep an untouched copy before changing MeshId, then use both methods
-        -- used by keyaug_skin.lua: direct MeshId assignment and ApplyMesh.
         if not meshParts[object] then
             local ok, original = pcall(function() return object:Clone() end)
-            if ok and original then meshParts[object] = original end
+            if not ok or not original then
+                warn("[Kicia] Could not snapshot MeshPart before replacing: " .. rule.name)
+                return
+            end
+            meshParts[object] = original
         end
         rememberAndSet(object, "MeshId", asset)
-
         local assetService = cloneref(game:GetService("AssetService"))
         local template = meshTemplates[asset]
         if not template then
@@ -62979,58 +62920,63 @@ local function buildModelChanger(_, menu)
         if not ok then warn("[Kicia] ApplyMesh failed for " .. rule.name .. ": " .. tostring(err)) end
     end
 
+    local function propertiesFor(object)
+        local properties = {}
+        if object:IsA("MeshPart") or object:IsA("SpecialMesh") then
+            properties[#properties + 1] = "MeshId"
+        end
+        if object:IsA("SpecialMesh") then
+            properties[#properties + 1] = "TextureId"
+        elseif object:IsA("Animation") then
+            properties[#properties + 1] = "AnimationId"
+        elseif object:IsA("Sound") then
+            properties[#properties + 1] = "SoundId"
+        elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
+            properties[#properties + 1] = "Image"
+        elseif object:IsA("Decal") or object:IsA("Texture") then
+            properties[#properties + 1] = "Texture"
+        end
+        return properties
+    end
+
+    local function recordMatch(object, property, rule)
+        local objectMatches = countedMatches[object]
+        if not objectMatches then objectMatches = {}; countedMatches[object] = objectMatches end
+        local key = property .. "|" .. rule.name
+        if objectMatches[key] then return end
+        objectMatches[key] = true
+        matchCounts[rule.name] = (matchCounts[rule.name] or 0) + 1
+    end
+
+    local function applyProperty(object, property)
+        watchProperty(object, property)
+        local ok, value = pcall(function() return object[property] end)
+        if not ok then return end
+        local id = assetId(value)
+        local rule = id and replacementLookup[id] or nil
+        if not rule then return end
+        recordMatch(object, property, rule)
+
+        if rule._remove then
+            hideMatchedObject(object)
+        elseif rule.mode == "cdn" then
+            if property ~= rule._property then return end
+            local asset = customAssets[rule]
+            if not asset then return end
+            if property == "MeshId" and object:IsA("MeshPart") then
+                applyMeshPart(object, rule)
+            else
+                rememberAndSet(object, property, asset)
+            end
+        elseif rule.mode == "id" and rule.with_id ~= nil then
+            rememberAndSet(object, property, "rbxassetid://" .. tostring(rule.with_id))
+        end
+    end
+
     applyToObject = function(object)
         if not enabled or not object then return end
-        if object:IsA("MeshPart") or object:IsA("SpecialMesh") then
-            watchProperty(object, "MeshId")
-            local ok, value = pcall(function() return object.MeshId end)
-            local rule = ok and replacementLookup.MeshId[assetId(value)] or nil
-            if rule then
-                recordMatch(object, rule)
-                local asset = customAssets[rule]
-                if asset then
-                    if object:IsA("MeshPart") then
-                        applyMeshPart(object, rule)
-                    else
-                        rememberAndSet(object, "MeshId", asset)
-                    end
-                end
-            end
-        elseif object:IsA("Animation") then
-            watchProperty(object, "AnimationId")
-            local ok, value = pcall(function() return object.AnimationId end)
-            local rule = ok and replacementLookup.AnimationId[assetId(value)] or nil
-            if rule then
-                recordMatch(object, rule)
-                rememberAndSet(object, "AnimationId", "rbxassetid://" .. tostring(rule.with_id))
-            end
-        elseif object:IsA("Sound") then
-            watchProperty(object, "SoundId")
-            local ok, value = pcall(function() return object.SoundId end)
-            local rule = ok and replacementLookup.SoundId[assetId(value)] or nil
-            if rule then
-                recordMatch(object, rule)
-                local asset = customAssets[rule]
-                if asset then rememberAndSet(object, "SoundId", asset) end
-            end
-        elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
-            watchProperty(object, "Image")
-            local ok, value = pcall(function() return object.Image end)
-            local rule = ok and replacementLookup.Image[assetId(value)] or nil
-            if rule then
-                recordMatch(object, rule)
-                local asset = customAssets[rule]
-                if asset then rememberAndSet(object, "Image", asset) end
-            end
-        elseif object:IsA("Decal") or object:IsA("Texture") then
-            watchProperty(object, "Texture")
-            local ok, value = pcall(function() return object.Texture end)
-            local rule = ok and replacementLookup.Texture[assetId(value)] or nil
-            if rule then
-                recordMatch(object, rule)
-                local asset = customAssets[rule]
-                if asset then rememberAndSet(object, "Texture", asset) end
-            end
+        for _, property in ipairs(propertiesFor(object)) do
+            applyProperty(object, property)
         end
     end
 
@@ -63044,15 +62990,15 @@ local function buildModelChanger(_, menu)
         end
         table.clear(propertyConnections)
         table.clear(watchedProperties)
+
         for object, originalMesh in pairs(meshParts) do
             pcall(function()
-                if object and object.Parent and originalMesh then
-                    object:ApplyMesh(originalMesh)
-                end
+                if object and object.Parent and originalMesh then object:ApplyMesh(originalMesh) end
             end)
             pcall(function() if originalMesh then originalMesh:Destroy() end end)
         end
         table.clear(meshParts)
+
         for object, properties in pairs(originals) do
             for property, state in pairs(properties) do
                 pcall(function()
@@ -63061,17 +63007,20 @@ local function buildModelChanger(_, menu)
             end
         end
         table.clear(originals)
+        for _, template in pairs(meshTemplates) do
+            pcall(function() template:Destroy() end)
+        end
+        table.clear(meshTemplates)
+        table.clear(countedMatches)
     end
 
     local function enableReplacements()
         generation += 1
         local thisGeneration = generation
-        for kind in pairs(matchCounts) do matchCounts[kind] = 0 end
+        for name in pairs(matchCounts) do matchCounts[name] = 0 end
         table.clear(countedMatches)
         enabled = true
         task.spawn(function()
-            -- OBJ files are registered through the executor's custom-asset API;
-            -- actual MeshId acceptance depends on the executor/runtime.
             for _, rule in ipairs(cdnRules) do
                 if not enabled or generation ~= thisGeneration then return end
                 getCustomAsset(rule)
@@ -63084,16 +63033,18 @@ local function buildModelChanger(_, menu)
                 if not enabled or generation ~= thisGeneration then return end
                 applyToObject(object)
             end
-            print(("[Kicia] Monster replacements matched | Body: %d, Logo: %d, Animation: %d, Sound: %d, Icon: %d")
-                :format(matchCounts.Body, matchCounts.Logo, matchCounts.Animation, matchCounts.Sound, matchCounts.Icon))
-            if matchCounts.Body == 0 and matchCounts.Logo == 0 then
-                warn("[Kicia] No Monster Body/Logo mesh IDs found in current descendants. The game may assign them later; property watchers remain active.")
+            local summary = {}
+            for _, rule in ipairs(replacementConfig.replacement_rules) do
+                if rule.enabled == true then
+                    summary[#summary + 1] = rule.name .. ": " .. tostring(matchCounts[rule.name] or 0)
+                end
             end
-            print("[Kicia] Monster Over Default War Horn replacement pass completed.")
+            print("[Kicia] Boneclaw replacement matches | " .. table.concat(summary, ", "))
+            print("[Kicia] Eyething Boneclaw Rifle replacement pass completed.")
         end)
     end
 
-    local toggle = section:AddToggle({Label="Enable Monster Over Default War Horn", Config={"MonsterOverDefaultWarHorn","Enabled"}})
+    local toggle = section:AddToggle({Label="Enable Eyething Boneclaw Rifle", Config={"EyethingBoneclawRifle","Enabled"}})
     toggle:OnChanged(function(value)
         if value == true then
             if not enabled then enableReplacements() end
