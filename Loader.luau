@@ -61453,7 +61453,8 @@ do
 local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Choose a texture mode."})
 local textureGrid=textureTab:Grid({Columns=1})
 local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
-local minecraftPackConnection=nil
+local texturePackConnection=nil
+local autoApplyOnExecute=false
 
 local function applyRemoveTexture(obj)
     if not obj then return end
@@ -61475,17 +61476,22 @@ local function applyRemoveTexture(obj)
         replace("TextureID")
     end
 end
+
 local function runRemoveTexture()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
     for _,descendant in ipairs(game:GetDescendants()) do
         applyRemoveTexture(descendant)
     end
     print("[Kicia] Remove texture applied.")
 end
 
-local function runMinecraftTexturePack()
-    if minecraftPackConnection then
-        minecraftPackConnection:Disconnect()
-        minecraftPackConnection=nil
+local function runFortniteTexturePack()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
     end
 
     local function getAsset(url: string): string
@@ -61512,107 +61518,141 @@ local function runMinecraftTexturePack()
         return (success and result) or url
     end
 
-local Rules={
-    {ids={7658055825},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_3_blue_hollow.png"},
-    {ids={17138490999},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg"},
-    {ids={103035811146294},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/click.ogg"},
-    {ids={16810041280},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/yes1.ogg"},
-    {ids={16810321565},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/no1.ogg"},
-    {ids={16770456156,16492958314},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/enderdragon/wings1.ogg"},
-    {ids={16537337310,16537449730},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/orb.ogg"},
-    {ids={17826470563},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
-    {ids={15109829804},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/headshot_silverfish_kill.ogg"},
-    {ids={18221725850,18239670056,18221726246},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/records/chirp.ogg"},
-    {ids={18239670367},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/zombie/say1.ogg"},
-    {ids={17026600996},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/anvil_land.ogg"},
-    {ids={16530229616},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill1_zombie_hurt.ogg"},
-    {ids={16530229541},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill2_ghast_death.ogg"},
-    {ids={16530229695},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill3_wither_death.ogg"},
-    {ids={99115398611290},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
-    {ids={8483887957},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/chicken/say1.ogg"},
-    {ids={6384899588},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/music/menu/menu1.ogg"},
-    {ids={70643163489676},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/anvil_land.ogg"},
-    {ids={91547731028928},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/demote_anvil_break.ogg"},
-    {ids={138975587469438},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg"},
-    {ids={17697682466,17733314783},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/music/menu/menu2.ogg"},
-    {ids={177266782},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/wood_click.ogg"},
-    {ids={18525513345},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/bd.ogg"},
-    {ids={13110130082},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/successful_hit.ogg"},
-    {ids={17467242617},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/enderdragon/growl1.ogg"},
-    {ids={14812965418},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_idle_fire.ogg"},
-    {ids={14812827622},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_ignite.ogg"},
-    {ids={13455969017},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/rpg_explosion.ogg"},
-    {ids={16812389263},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_extinguish_fizz.ogg"},
-    {ids={114274252176516},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/portal_ambience.ogg"},
-    {ids={17259538274},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
-    {ids={17769583566},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/pop.ogg"},
-    {ids={18221897857},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/wither/spawn.ogg"},
-    {ids={106551800007995},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/bow.ogg"},
-    {ids={114467311328776},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/endermen/idle1.ogg"},
-    {ids={13160401062},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/entity/player/attack/strong1.ogg"},
-    {ids={85163949920258},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/jumppad_place_slime.ogg"},
-    {ids={17835965985},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/jumppad_bounce_slime.ogg"},
-    {ids={82715240396507},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_shoot1.ogg"},
-    {ids={112269321366473},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_loading_start.ogg"},
-    {ids={76155503538875},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_loading_end.ogg"},
-    {ids={13270206222,13270206087},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/sniper_candidate_enderdragon_hit.ogg"},
-    {ids={13220167337},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_1_grey.png"},
-    {ids={13188242420},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_2_red.png"},
-    {ids={13220167472},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_3_blue.png"},
-    {ids={13188153054},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_4_green.png"},
-    {ids={13188242287},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_5_gold.png"},
-    {ids={17803962335},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/welcome.png"},
-    {ids={81461991645938},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/lvl_eye_new.png"},
-    {ids={99135525400251},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/ender_eye.png"},
-    {ids={133793956251748},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/arch.png"},
-    {ids={116941545385923},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/nem.png"},
-    {ids={8276600102},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/heart_hp.png"},
-    {ids={126928245743331},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/killfeed_headshot_skull.png"},
-    {ids={17838290166,17619444538,108220438104376},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_x.png"},
-    {ids={17838317115},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_plus.png"},
-    {ids={17562685319},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_back_arrow.png"},
-    {ids={113844621753627},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_next_arrow.png"},
-    {ids={17229230506},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_lock.png"},
-    {ids={18175187129,17495953455},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_key.png"},
-    {ids={14641612286,17619445191},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_gear_settings.png"},
-    {ids={17175095665},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_trophy.png"},
-    {ids={16802957270},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/bone.png"},
-    {ids={133917828562858,121503061771505},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/egg.png"},
-    {ids={108088064658436},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/arenamine.png"},
-}
+    local Rules = {
+        -- ====================== TEXTURA DEL MAPA / ARENA ======================
+        {ids = {7658055825}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(10).png?raw=true"},
+
+        -- ====================== SONIDOS ======================
+        {ids = {17138490999}, url = "https://raw.githubusercontent.com/66buncer/ASMR-FPS-Redux/main/healnew.wav"},
+        {ids = {103035811146294}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-mouse-button-click-(battle-royale)-made-with-Voicemod%20(mp3cut.net)%20(1).mp3"},
+        {ids = {16810041280}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/01-04.%20Fresh%20(mp3cut.net).mp3"},
+        {ids = {16810321565}, url = "https://github.com/ThatLOn/FN/raw/05f9a2b0154c25e060428dc2756f248b794661fc/03-02%20(mp3cut.net).mp3"},
+        {ids = {16770456156, 16492958314}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Launchpad%20(mp3cut.net).mp3"},
+        {ids = {16537337310, 16537449730}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Bodyshot%20Sound%20Effect%20(mp3cut.net)%20(2).mp3"},
+        {ids = {17826470563}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/ar-epic-shot-1.mp3"},
+        {ids = {15109829804}, url = "https://s88.123apps.io/acutter/d/s88axVX5bbmjDGx_mp3_a23MV0XT.mp3"},
+        {ids = {18221725850, 18239670056, 18221726246}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20%20Festive%20Lobby%20Music%20(C1S7%20Battle%20Pass).mp3"},
+        {ids = {18239670367}, url = "https://www.myinstants.com/media/sounds/radio_beep.mp3"},
+        {ids = {17026600996}, url = "https://www.myinstants.com/media/sounds/shtorm_eyeincoming.mp3"},
+        {ids = {16530229616}, url = "https://www.myinstants.com/media/sounds/henchman_dbno_enter_010.mp3"},
+        {ids = {16530229541}, url = "https://www.myinstants.com/media/sounds/fortnite-knocked-sound.mp3"},
+        {ids = {16530229695}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-rpg%20(mp3cut.net).mp3"},
+        {ids = {99115398611290}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-alert-ping-made-with-Voicemod.mp3"},
+        {ids = {8483887957}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Peter%20Griffin%20-%20Plays%20Fortnite%20-%202022%20(mp3cut.net).mp3"},
+        {ids = {6384899588}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/audio%20(1)%20(mp3cut.net).mp3"},
+        {ids = {70643163489676}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-potion-fortnite-battle-royale-gaming-sound-effect-hd-sound-effects.mp3"},
+        {ids = {91547731028928}, url = "https://www.myinstants.com/media/sounds/pump-shotgun-fortnite.mp3"},
+        {ids = {138975587469438}, url = "https://www.myinstants.com/media/sounds/chest_open.mp3"},
+        {ids = {17697682466, 17733314783}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/audio%20(1)%20(mp3cut.net).mp3"},
+        {ids = {177266782}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-mouse-button-click-(battle-royale)-made-with-Voicemod%20(mp3cut.net)%20(1).mp3"},
+        {ids = {18525513345}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/matchmaking.mp3"},
+        {ids = {13110130082}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Bodyshot%20Sound%20Effect%20(mp3cut.net)%20(2).mp3"},
+        {ids = {17467242617}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-break-sound.mp3"},
+        {ids = {14812965418}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fire-sound-effect-no-copyright-made-with-Voicemod.mp3"},
+        {ids = {14812827622}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-break-sound.mp3"},
+        {ids = {13455969017}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-rpg%20(mp3cut.net).mp3"},
+        {ids = {16812389263}, url = "https://www.myinstants.com/media/sounds/3-fortnite-knocked.mp3"},
+        {ids = {114274252176516}, url = "https://s89.123apps.io/acutter/d/s89aqqOQS1Fqx7e_mp3_aiAmlIYS.mp3"},
+        {ids = {17259538274}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-prop-hunt-ping-made-with-Voicemod%20(mp3cut.net).mp3"},
+        {ids = {17769583566}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20-%20Gold%20Coin%20(Item%20%20Currency%20)%20All%20Sounds%20(mp3cut.net).mp3"},
+        {ids = {18221897857}, url = "https://www.myinstants.com/media/sounds/chest_open.mp3"},
+        {ids = {106551800007995}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/All%20Boom%20Bow%20Shot%20Sounds%20(Fortnite)%20-%20Sound%20Effect%20for%20editing%20(mp3cut.net)%20(1).mp3"},
+        {ids = {114467311328776}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-slow%20(mp3cut.net).mp3"},
+        {ids = {13160401062}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Pickaxe%20Attack%20(mp3cut.net).mp3"},
+        {ids = {85163949920258}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Launch%20Pad%20UI%20Select%20(Fortnite%20Sound)%20-%20Sound%20Effect%20for%20editing.mp3"},
+        {ids = {17835965985}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Launchpad%20(mp3cut.net).mp3"},
+        {ids = {13087362838}, url = "https://www.myinstants.com/media/sounds/ar-epic-shot-1.mp3"},
+        {ids = {18764343961}, url = "https://www.myinstants.com/media/sounds/ar-epic-shot-1.mp3"},
+        {ids = {17016581922}, url = "https://www.myinstants.com/media/sounds/rift-fortnite-enter.mp3"},
+        {ids = {17813065011, 17813065464, 12099785239}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/The%20Ambiance%20of%20FORTNITE%20Season%201%20(mp3cut.net).mp3"},
+        {ids = {120824068504773}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Coral%20Corus%205%20Mins%20(mp3cut.net).mp3"},
+        {ids = {114306049661290}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Coral%20Corus%205%20Mins%20(mp3cut.net)%20(1).mp3"},
+        {ids = {137835445333923, 71082815960227, 111635700014206, 102452124576950}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/ALL%20OG%20FORTNITE%20GUN%20SOUNDS%20(NOSTALGIA%20WARNING)%20(mp3cut.net)%20(1).mp3"},
+
+        -- ====================== UI Y TEXTURAS ======================
+        {ids = {13220167337}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(4).png?raw=true"},
+        {ids = {13188242420}, url = "https://github.com/ThatLOn/FN/blob/main/redjuice.png?raw=true"},
+        {ids = {13220167472}, url = "https://github.com/ThatLOn/FN/blob/main/bluejuice.png?raw=true"},
+        {ids = {13188153054}, url = "https://github.com/ThatLOn/FN/blob/main/greenjuice.png?raw=true"},
+        {ids = {13188242287}, url = "https://github.com/ThatLOn/FN/blob/main/goldjuice.png?raw=true"},
+        {ids = {17803962335}, url = "https://github.com/ThatLOn/FN/blob/main/dd613583-82ed-4797-b541-a86a74cb12f3.png?raw=true"},
+        {ids = {81461991645938}, url = "https://github.com/ThatLOn/FN/blob/main/lvl.png?raw=true"},
+        {ids = {99135525400251}, url = "https://github.com/ThatLOn/FN/blob/main/lvl.png?raw=true"},
+        {ids = {133793956251748}, url = "https://github.com/ThatLOn/FN/blob/main/arch%20(1).png?raw=true"},
+        {ids = {116941545385923}, url = "https://github.com/ThatLOn/FN/blob/main/nemisis.png?raw=true"},
+        {ids = {8276600102}, url = "https://github.com/ThatLOn/FN/blob/main/heart_hp%20(1).png?raw=true"},
+        {ids = {126928245743331}, url = "https://github.com/ThatLOn/FN/blob/main/heart_hp%20(2).png?raw=true"},
+
+        -- Botones de Salir / Cerrar (Iconos de Fortnite)
+        {ids = {17838290166, 17619444538, 108220438104376}, url = "https://fortnite.gg/img/items/17365/icon.png?1"},
+
+        {ids = {17838317115}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_plus.png"},
+        {ids = {17562685319}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_back_arrow.png"},
+        {ids = {113844621753627}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_next_arrow.png"},
+        {ids = {17229230506}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_lock.png"},
+        {ids = {18175187129, 17495953455}, url = "https://github.com/ThatLOn/FN/blob/main/icon_key%20(1).png?raw=true"},
+        {ids = {14641612286, 17619445191}, url = "https://github.com/ThatLOn/FN/blob/main/Images_cog_icon_17619445191.png?raw=true"},
+        {ids = {17175095665}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_trophy.png"},
+        {ids = {16802957270}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(7).png?raw=true"},
+        {ids = {133917828562858, 121503061771505}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(6).png?raw=true"},
+        {ids = {108088064658436}, url = "https://github.com/ThatLOn/FN/blob/main/c699a9da-c3a4-41e3-8d30-4e37cb57e370.png?raw=true"},
+
+        -- Skybox (Cielo de Fortnite)
+        {ids = {2108482005, 14147881792, 135908632589654, 84214501374682, 10196550937, 12261809766}, url = "https://github.com/ThatLOn/FN/blob/main/1nkBACK.png?raw=true"},
+        {ids = {2108545280, 10196550667, 14147882149, 103020541883227, 89972436184102, 12261813110}, url = "https://github.com/ThatLOn/FN/blob/main/1nkDOWN.png?raw=true"},
+        {ids = {14147883091, 2108482395, 10196550128}, url = "https://github.com/ThatLOn/FN/blob/main/1nkRIGHT.png?raw=true"},
+        {ids = {14147882405, 2108482542, 10196549902}, url = "https://github.com/ThatLOn/FN/blob/main/1nkLEFT.png?raw=true"},
+        {ids = {14147881297, 72960281658487, 92138082970751, 2108482676, 10196567794, 12261813678}, url = "https://github.com/ThatLOn/FN/blob/main/1nkUP.png?raw=true"},
+        {ids = {14147882761, 10196550367, 2108482231}, url = "https://github.com/ThatLOn/FN/blob/main/1nkFRONT.png?raw=true"},
+
+        -- Rangos y Armas en Iconos
+        {ids = {106623367501544, 131795064007344, 73543520622815}, url = "https://github.com/ThatLOn/FN/blob/main/bronze.png?raw=true"},
+        {ids = {80716950169934}, url = "https://github.com/ThatLOn/FN/blob/main/silver1.png"},
+        {ids = {136100661820261}, url = "https://github.com/ThatLOn/FN/blob/main/silver2.png?raw=true"},
+        {ids = {107898816876115}, url = "https://github.com/ThatLOn/FN/blob/main/silver3.png?raw=true"},
+        {ids = {134520747948636}, url = "https://github.com/ThatLOn/FN/blob/main/gold1.png?raw=true"},
+        {ids = {114166096331502}, url = "https://github.com/ThatLOn/FN/blob/main/gold2.png?raw=true"},
+        {ids = {90039594400813}, url = "https://github.com/ThatLOn/FN/blob/main/gold3.png?raw=true"},
+        {ids = {133903971285645}, url = "https://github.com/ThatLOn/FN/blob/main/plat.png?raw=true"},
+        {ids = {82834564754747}, url = "https://github.com/ThatLOn/FN/blob/main/arch%20(2).png?raw=true"},
+        {ids = {73345783863790}, url = "https://github.com/ThatLOn/FN/blob/main/plat3.png?raw=true"},
+        {ids = {113997689031026}, url = "https://github.com/ThatLOn/FN/blob/main/diamodn1.png?raw=true"},
+        {ids = {88059506918419}, url = "https://github.com/ThatLOn/FN/blob/main/diamond2.png?raw=true"},
+        {ids = {112183171942172}, url = "https://github.com/ThatLOn/FN/blob/main/diamond3.png?raw=true"},
+        {ids = {104871954739030}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(1).png?raw=true"},
+        {ids = {109012386782238}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(2).png?raw=true"},
+        {ids = {127982903682334}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(3).png?raw=true"},
+        {ids = {17175092502, 17094014569}, url = "https://github.com/ThatLOn/FN/blob/main/streakicon.png?raw=true"},
+        {ids = {13854780213}, url = "https://github.com/ThatLOn/FN/blob/main/dd613583-82ed-4797-b541-a86a74cb12f3.png?raw=true"},
+        {ids = {132616246574913}, url = "https://github.com/ThatLOn/FN/blob/main/stormtexture.png?raw=true"},
+        {ids = {17160800983}, url = "https://github.com/ThatLOn/FN/blob/main/Images_knife_17160800983.png?raw=true"},
+        {ids = {18770192853}, url = "https://github.com/ThatLOn/FN/blob/main/Images_aug%20_2__18770192853.png?raw=true"},
+        {ids = {119066463640901}, url = "https://github.com/ThatLOn/FN/blob/main/Images_dynamite_119066463640901.png?raw=true"},
+        {ids = {18770192507}, url = "https://github.com/ThatLOn/FN/blob/main/Images_sheriff%20_2__18770192507.png?raw=true"},
+        {ids = {14580701813}, url = "https://github.com/ThatLOn/FN/blob/main/Images_target_icon3_14580701813.png?raw=true"},
+        {ids = {17860673529}, url = "https://github.com/ThatLOn/FN/blob/main/Images_key_render2_17860400428.png?raw=true"},
+        {ids = {17160682738}, url = "https://github.com/ThatLOn/FN/blob/main/Images_assault_rifle_13197584241.png?raw=true"}
+    }
 
     local IdMap: {[string]: string} = {}
 
     for _, rule in ipairs(Rules) do
         local asset = getAsset(rule.url)
-
         for _, id in ipairs(rule.ids) do
             IdMap[tostring(id)] = asset
         end
     end
 
     local function apply(obj: Instance)
-        if not obj then
-            return
-        end
-
+        if not obj then return end
         local function replace(property: string)
-            local success, value = pcall(function()
-                return obj[property]
-            end)
-
-            if not success or type(value) ~= "string" then
-                return
-            end
-
+            local success, value = pcall(function() return obj[property] end)
+            if not success or type(value) ~= "string" then return end
             local id = string.match(value, "%d+")
             if id and IdMap[id] then
-                pcall(function()
-                    obj[property] = IdMap[id]
-                end)
+                pcall(function() obj[property] = IdMap[id] end)
             end
         end
-
         if obj:IsA("Sound") then
             replace("SoundId")
         elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
@@ -61625,23 +61665,20 @@ local Rules={
     end
 
     task.wait(1.5)
-
     for _, descendant in ipairs(game:GetDescendants()) do
         task.spawn(apply, descendant)
     end
-
-    minecraftPackConnection=game.DescendantAdded:Connect(function(obj)
+    texturePackConnection=game.DescendantAdded:Connect(function(obj)
         task.defer(apply, obj)
     end)
-
-    print("Script listo - X roja solo en botones de salir")
+    print("Script de FortnitePackV1.2Night listo y adaptado con éxito.")
 end
 
 local function applyTextureMode(value, delayed)
     if value=="Remove texture" then
-        if minecraftPackConnection then
-            minecraftPackConnection:Disconnect()
-            minecraftPackConnection=nil
+        if texturePackConnection then
+            texturePackConnection:Disconnect()
+            texturePackConnection=nil
         end
         if delayed then
             task.spawn(function()
@@ -61651,14 +61688,14 @@ local function applyTextureMode(value, delayed)
         else
             runRemoveTexture()
         end
-    elseif value=="Minecraft Texture Pack" then
-        task.spawn(runMinecraftTexturePack)
+    elseif value=="Fortnite Texture Pack" then
+        task.spawn(runFortniteTexturePack)
     end
 end
 
 local textureModeDropdown=textureSection:AddDropdown({
     Label="Texture mode",
-    Options={"Remove texture","Minecraft Texture Pack"},
+    Options={"Remove texture","Fortnite Texture Pack"},
     Default="Remove texture",
     OnChanged=function(value)
         applyTextureMode(value, false)
@@ -61672,17 +61709,26 @@ textureSection:AddButton({
     end
 })
 
--- Automatically apply the selected mode whenever the loader executes.
--- Delay the one-time remove pass slightly so game UI/assets have time to load.
+local autoApplyToggle=textureSection:AddToggle({
+    Label="Auto apply on execute",
+    Config={"Texture","AutoApply"},
+    OnChanged=function(value)
+        autoApplyOnExecute=value==true
+    end
+})
+autoApplyOnExecute=autoApplyToggle.Value==true
+
 task.spawn(function()
     task.wait(1.5)
-    applyTextureMode(textureModeDropdown.Value, false)
+    if autoApplyOnExecute then
+        applyTextureMode(textureModeDropdown.Value, false)
+    end
 end)
 
 K.onUnload(function()
-    if minecraftPackConnection then
-        minecraftPackConnection:Disconnect()
-        minecraftPackConnection=nil
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
     end
 end)
 ;W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
