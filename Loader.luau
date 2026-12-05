@@ -228,8 +228,27 @@ if rising and not observed and not continuous(weapon) and (self._ammo == nil or 
 if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
 self:_Render(true)
 end
+function Indicator:SetSource(source, firing, weapon)
+if self._destroyed then return end
+self._sources = self._sources or {}
+if firing then
+self._sources[source] = weapon or self._weapon
+else
+self._sources[source] = nil
+end
+local activeWeapon
+for _, trackedWeapon in pairs(self._sources) do
+if trackedWeapon then activeWeapon = trackedWeapon break end
+end
+if activeWeapon then
+self:SetFiring(true, activeWeapon)
+else
+self:SetFiring(false, weapon or self._weapon)
+end
+end
 function Indicator:SetActive(active)
 if active then self:SetFiring(true, self._weapon) return end
+self._sources = {}
 self._firing, self._held = false, false
 self._pulseUntil, self._pendingUntil = 0, 0
 self:_ClearVisual()
@@ -241,6 +260,10 @@ self._destroyed = true
 self._button, self._weapon = nil, nil
 if Indicator.Current == self then Indicator.Current = nil end
 end
+Indicator.Shared = Indicator.new()
+table.insert(K.cleanups, function()
+if Indicator.Shared then Indicator.Shared:Destroy() end
+end)
 K.MobileShootIndicator = Indicator
 end
 local rawget, rawset = rawget, rawset
@@ -19917,7 +19940,7 @@ Labels = { NotReloading = "Not Reloading", ScopedIn = "Scoped In" },
 },
 TargetConditions = { Options = { Vulnerable = true, NotDeflecting = true, NotShielded = true }, Labels = {} },
 TargetHitboxes = { Kind = "Stateful", Classes = fn36() },
-Extension = { ReactionTime = 0, ReleaseTime = 0, MobileShootButton = false },
+Extension = { ReactionTime = 0, ReleaseTime = 0 },
 }
 
 return {
@@ -20110,7 +20133,7 @@ return bd.c
 end
 end
 do 
-local function fn35()local I= tbl17 .i().atomic; tbl17 .aZ();local W,N,P= tbl17 .aU(), tbl17 .aW(), tbl17 .aY();return{Aimbot=W.buildConfig(),SilentAim=N.buildConfig(),Triggerbot=P.buildConfig(),Ragebot={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Stability=0.15,ShootFrames=1,PrioritizeHackers=false,Weapons={Priority=I({"Primary","Secondary","Melee"}),Enabled={Primary=true,Secondary=true,Melee=true},OnEmpty="SwapOrReload"},Evasion={Mode="Random",Random={AnchorFromCharacter=false,BaseRadius=100,RadiusRandomFactor=0.5},ProjectileBreaker={DepthForward={Min=0,Max=4},DepthForwardFrequency=5,DepthUp={Min=0,Max=5.5},DepthUpFrequency=5,RepositionInterval=0.3,FallbackAnchorFromCharacter=false,FallbackBaseRadius=100,FallbackRadiusRandomFactor=0.5},Translocate={Offset=-5}},UtilizeHealthLead=false},Flickbot={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false},Fov={Radius=150,Circle={Visible=false,Stroke={Gradient=ColorSequence.new(Color3.fromRGB(255,0,0)),Transparency=0,Thickness=1},Fill={Enabled=false,Gradient=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,245,238)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(255,200,180)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,140,105))}),Transparency=0.15},Animated={Enabled=false,Speed=90}}},ActivationConditions={NotReloading=true,ScopedIn=false},TargetConditions={Visible=true,Vulnerable=true,NotDeflecting=true,NotShielded=true,WithinFov=true},Shoot=false,ShotDelay=0,Cooldown=250,FlickDuration=100,SpeedRandomness=0,Curveness=0}};end
+local function fn35()local I= tbl17 .i().atomic; tbl17 .aZ();local W,N,P= tbl17 .aU(), tbl17 .aW(), tbl17 .aY();return{MobileShootButton=false,Aimbot=W.buildConfig(),SilentAim=N.buildConfig(),Triggerbot=P.buildConfig(),Ragebot={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Stability=0.15,ShootFrames=1,PrioritizeHackers=false,Weapons={Priority=I({"Primary","Secondary","Melee"}),Enabled={Primary=true,Secondary=true,Melee=true},OnEmpty="SwapOrReload"},Evasion={Mode="Random",Random={AnchorFromCharacter=false,BaseRadius=100,RadiusRandomFactor=0.5},ProjectileBreaker={DepthForward={Min=0,Max=4},DepthForwardFrequency=5,DepthUp={Min=0,Max=5.5},DepthUpFrequency=5,RepositionInterval=0.3,FallbackAnchorFromCharacter=false,FallbackBaseRadius=100,FallbackRadiusRandomFactor=0.5},Translocate={Offset=-5}},UtilizeHealthLead=false},Flickbot={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false},Fov={Radius=150,Circle={Visible=false,Stroke={Gradient=ColorSequence.new(Color3.fromRGB(255,0,0)),Transparency=0,Thickness=1},Fill={Enabled=false,Gradient=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,245,238)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(255,200,180)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,140,105))}),Transparency=0.15},Animated={Enabled=false,Speed=90}}},ActivationConditions={NotReloading=true,ScopedIn=false},TargetConditions={Visible=true,Vulnerable=true,NotDeflecting=true,NotShielded=true,WithinFov=true},Shoot=false,ShotDelay=0,Cooldown=250,FlickDuration=100,SpeedRandomness=0,Curveness=0}};end
 
 tbl17.be = function()
 local be = tbl17.cache.be
@@ -54518,9 +54541,11 @@ if target ~= nil and (targetState == nil or not targetState.Alive or target.IsEn
 arg:_Reset()
 target = nil
 end
+local autoFiring = data.MobileShootButton and silentAim.AutoFire and flag19 ~= nil and arg._active and not v128(flag19, silentAim.AutoFireActivationConditions) and target ~= nil and arg._currentHitbox ~= nil and not __kiciaRagebotAttacking
 if silentAim.AutoFire and flag19 ~= nil and arg._active and not v128(flag19, silentAim.AutoFireActivationConditions) and target ~= nil and arg._currentHitbox ~= nil and not __kiciaRagebotAttacking then
 inner.FighterState:Input("StartShooting")
 end
+K.MobileShootIndicator.Shared:SetSource("SilentAim", autoFiring, flag19)
 arg:_UpdateRender(arg2, flag19, silentAim)
 end
 
@@ -55638,15 +55663,15 @@ _targetHitboxes = data.Triggerbot.TargetHitboxes[v119.DefaultProfile.Class],
 _active = false,
 _reactionElapsed = nil,
 _releaseRemaining = 0,
-_mobileShootIndicator = triggerbot:Add(K.MobileShootIndicator.new()),
+_mobileShootIndicator = K.MobileShootIndicator.Shared,
 }, index2)
 
 obj._trove:Add(v116:ObserveEnabledKeybind({ "Triggerbot" }, function(active)
 obj._active = active
-if not active then obj._mobileShootIndicator:SetActive(false) end
+if not active then obj._mobileShootIndicator:SetSource("Triggerbot", false) end
 end))
 
-triggerbot:Connect(v115:GetPropertyChangedSignal({ "Triggerbot", "MobileShootButton" }), function(enabled)
+triggerbot:Connect(v115:GetPropertyChangedSignal({ "MobileShootButton" }), function(enabled)
 if not enabled then obj._mobileShootIndicator:SetActive(false) end
 end)
 
@@ -55679,7 +55704,7 @@ end
 index2.ResetFiringState = function(arg)
 arg._reactionElapsed = nil
 arg._releaseRemaining = 0
-if arg._mobileShootIndicator then arg._mobileShootIndicator:SetActive(false) end
+if arg._mobileShootIndicator then arg._mobileShootIndicator:SetSource("Triggerbot", false) end
 end
 
 index2._CheckCrosshair = function(arg, arg2, arg3)
@@ -55735,10 +55760,10 @@ if equipped == nil or equipped.__type ~= "Gun" or v120(equipped, triggerbot.Acti
 arg:ResetFiringState()
 return
 end
-if triggerbot.MobileShootButton then
+if data.MobileShootButton then
 arg._mobileShootIndicator:TrackWeapon(equipped)
 else
-arg._mobileShootIndicator:SetActive(false)
+arg._mobileShootIndicator:SetSource("Triggerbot", false)
 end
 local v124 = arg:_CheckCrosshair(equipped, triggerbot)
 if __kiciaRagebotAttacking then
@@ -55762,7 +55787,7 @@ end
 if v124 and arg._reactionElapsed ~= nil and arg._reactionElapsed >= triggerbot.ReactionTime then
 arg._releaseRemaining = triggerbot.ReleaseTime
 inner.FighterState:Input("StartShooting")
-if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(true, equipped) end
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", true, equipped) end
 return
 end
 
@@ -55770,9 +55795,9 @@ arg._releaseRemaining = math.max(0, arg._releaseRemaining - arg2)
 
 if arg._releaseRemaining > v86[186] then
 inner.FighterState:Input("StartShooting")
-if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(true, equipped) end
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", true, equipped) end
 else
-if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(false, equipped) end
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", false, equipped) end
 end
 end
 
@@ -59964,7 +59989,7 @@ return hl.c
 end
 end
 do 
-local function fn35() tbl17 .aE();return function(l)l:AddSection({Title="Anti Katana",Side="left"}):AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});end;end
+local function fn35() tbl17 .aE();return function(l)local section=l:AddSection({Title="Anti Katana",Side="left"});section:AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});section:AddToggle({Label="Mobile shoot button",Tooltip="Turn the native mobile shoot button blue while auto-shoot features fire (excluding Ragebot).",Config={"MobileShootButton"}});end;end
 
 tbl17.hO = function()
 local ho = tbl17.cache.hO
@@ -60362,7 +60387,7 @@ return h9.c
 end
 end
 do 
-local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddToggle({Label="Mobile shoot button",Tooltip="Show the game's native shoot button in blue while Triggerbot fires (mobile).",Config={"Triggerbot","MobileShootButton"}});S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
+local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
 
 tbl17.ia = function()
 local ia = tbl17.cache.ia
@@ -62004,9 +62029,35 @@ local function waitForTextureApplyReady()
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local rootPart = character and character:FindFirstChild("HumanoidRootPart")
         if character and character.Parent and humanoid and humanoid.Health > 0 and rootPart then
-            return true
+            break
         end
         task.wait(0.25)
+    end
+    if K.destroyed then return false end
+
+    -- Wait for the game's first actual round start. This also handles being
+    -- injected during an already-running round because status is checked live.
+    local duelers
+    local ok, result = pcall(function()
+        return tbl17.dr().new()
+    end)
+    if ok then duelers = result end
+    if not duelers then
+        warn("[Kicia] Auto texture apply could not attach to match state.")
+        return false
+    end
+    table.insert(K.cleanups, function()
+        if duelers then pcall(function() duelers:Destroy() end) end
+    end)
+    while not K.destroyed do
+        local localState = duelers.LocalState
+        if localState then
+            local statusOk, status = pcall(function() return localState:GetRoundStatus() end)
+            if statusOk and status == "RoundStarted" then
+                return true
+            end
+        end
+        task.wait(0.2)
     end
     return false
 end
@@ -62016,7 +62067,7 @@ task.spawn(function()
     if not waitForTextureApplyReady() then return end
     if K.destroyed or not autoApplyOnExecute then return end
 
-    -- Use the selected texture mode after the game and character are ready.
+    -- Apply once at the first RoundStarted state after startup readiness.
     applyTextureMode(textureModeDropdown.Value, true)
 end)
 
@@ -64003,10 +64054,19 @@ if inner == nil then
 return
 end
 inner.FighterState:Input("StartShooting")
+if v118.Data.MobileShootButton and not __kiciaRagebotAttacking then
+local equipped = inner.ItemBehaviors:EquippedItemAsGun()
+local indicator = K.MobileShootIndicator.Shared
+indicator:SetSource("Flickbot", true, equipped)
+task.delay(0.05, function()
+if not K.destroyed then indicator:SetSource("Flickbot", false, equipped) end
+end)
+end
 end
 
 index2.Destroy = function(arg)
 v116.release("Flickbot")
+K.MobileShootIndicator.Shared:SetSource("Flickbot", false)
 arg._trove:Destroy()
 end
 
