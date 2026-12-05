@@ -61704,6 +61704,7 @@ local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), t
 local textureGrid=textureTab:Grid({Columns=2})
 local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
 local texturePackConnection=nil
+local blurryTexturePropertyConnections={}
 local minecraftAutoConnection=nil
 local applyMinecraftPackPass
 local setMinecraftAutoApply
@@ -61746,6 +61747,80 @@ local function runRemoveTexture()
         applyRemoveTexture(descendant)
     end
     print("[Kicia] Remove texture applied.")
+end
+
+local BLURRY_TEXTURE_URL = "https://raw.githubusercontent.com/shammanpok3-cmyk/Rivals-textures-png/refs/heads/main/7658055825.png"
+
+local function applyBlurryTexture(obj)
+    if not obj then return end
+    local function replace(property)
+        local ok, value = pcall(function() return obj[property] end)
+        if not ok or type(value) ~= "string" then return end
+        if string.match(value, "%d+") == "7658055825" then
+            pcall(function() obj[property] = BLURRY_TEXTURE_URL end)
+        end
+    end
+
+    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        replace("Image")
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        replace("Texture")
+    elseif obj:IsA("MeshPart") then
+        replace("TextureID")
+    end
+end
+
+local function disconnectBlurryTextureProperties()
+    for _, connection in ipairs(blurryTexturePropertyConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(blurryTexturePropertyConnections)
+end
+
+local function runBlurryTexture()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection = nil
+    end
+    disconnectBlurryTextureProperties()
+
+    local watched = setmetatable({}, {__mode = "k"})
+    local function watchObject(obj)
+        if not obj or watched[obj] then return end
+        watched[obj] = true
+        applyBlurryTexture(obj)
+
+        local properties
+        if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            properties = {"Image"}
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            properties = {"Texture"}
+        elseif obj:IsA("MeshPart") then
+            properties = {"TextureID"}
+        end
+
+        if properties then
+            for _, property in ipairs(properties) do
+                local ok, signal = pcall(function()
+                    return obj:GetPropertyChangedSignal(property)
+                end)
+                if ok and signal then
+                    table.insert(blurryTexturePropertyConnections, signal:Connect(function()
+                        applyBlurryTexture(obj)
+                    end))
+                end
+            end
+        end
+    end
+
+    texturePackConnection = game.DescendantAdded:Connect(function(obj)
+        task.defer(watchObject, obj)
+    end)
+
+    for _, descendant in ipairs(game:GetDescendants()) do
+        watchObject(descendant)
+    end
+    print("[Kicia] Blurry Texture applied.")
 end
 
 local function runFortniteTexturePack()
@@ -61931,6 +62006,7 @@ local function runFortniteTexturePack()
 end
 
 local function applyTextureMode(value, delayed)
+    disconnectBlurryTextureProperties()
     if texturePackConnection then
         texturePackConnection:Disconnect()
         texturePackConnection=nil
@@ -61941,6 +62017,8 @@ local function applyTextureMode(value, delayed)
     end
     if value=="Remove texture" then
         runRemoveTexture()
+    elseif value=="Blurry Texture" then
+        runBlurryTexture()
     elseif value=="Fortnite Texture Pack" then
         task.spawn(runFortniteTexturePack)
     elseif value=="Minecraft Texture Pack" then
@@ -61956,7 +62034,7 @@ end
 
 local textureModeDropdown=textureSection:AddDropdown({
     Label="Texture mode",
-    Options={"Remove texture","Minecraft Texture Pack","Fortnite Texture Pack"},
+    Options={"Remove texture","Blurry Texture","Minecraft Texture Pack","Fortnite Texture Pack"},
     Default="Remove texture",
     OnChanged=function(value)
         applyTextureMode(value, false)
@@ -62232,6 +62310,7 @@ setMinecraftAutoApply=function(enabled)
     end
 end
 K.onUnload(function()
+    disconnectBlurryTextureProperties()
     if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
 end)
 
