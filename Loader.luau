@@ -61750,6 +61750,54 @@ local function runRemoveTexture()
 end
 
 local BLURRY_TEXTURE_URL = "https://raw.githubusercontent.com/shammanpok3-cmyk/Rivals-textures-png/refs/heads/main/7658055825.png"
+local BLURRY_TEXTURE_ASSET = nil
+local BLURRY_TEXTURE_FILE = "kiciarebuild/rivals/blurry_texture_7658055825.png"
+
+local function getBlurryTextureAsset()
+    if BLURRY_TEXTURE_ASSET then
+        return BLURRY_TEXTURE_ASSET
+    end
+
+    -- Roblox content properties need an executor custom-asset URI, not a raw
+    -- HTTP URL. Download and register the PNG before changing any instances.
+    local write = K.fn("writefile")
+    local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
+    local isFile = K.fn("isfile")
+    if not write or not getAsset then
+        warn("[Kicia] Blurry Texture unavailable: writefile/getcustomasset is missing.")
+        return nil
+    end
+
+    local exists = false
+    if isFile then
+        local ok, result = pcall(isFile, BLURRY_TEXTURE_FILE)
+        exists = ok and result == true
+    end
+
+    if not exists then
+        local ok, data = pcall(function()
+            return game:HttpGet(BLURRY_TEXTURE_URL)
+        end)
+        if not ok or type(data) ~= "string" or #data == 0 then
+            warn("[Kicia] Blurry Texture download failed; original texture was left unchanged.")
+            return nil
+        end
+        local wrote = pcall(write, BLURRY_TEXTURE_FILE, data)
+        if not wrote then
+            warn("[Kicia] Blurry Texture could not be cached; original texture was left unchanged.")
+            return nil
+        end
+    end
+
+    local ok, asset = pcall(getAsset, BLURRY_TEXTURE_FILE)
+    if not ok or type(asset) ~= "string" or asset == "" then
+        warn("[Kicia] Blurry Texture asset registration failed; original texture was left unchanged.")
+        return nil
+    end
+
+    BLURRY_TEXTURE_ASSET = asset
+    return asset
+end
 
 local function applyBlurryTexture(obj)
     if not obj then return end
@@ -61757,7 +61805,10 @@ local function applyBlurryTexture(obj)
         local ok, value = pcall(function() return obj[property] end)
         if not ok or type(value) ~= "string" then return end
         if string.match(value, "%d+") == "7658055825" then
-            pcall(function() obj[property] = BLURRY_TEXTURE_URL end)
+            local asset = getBlurryTextureAsset()
+            if asset then
+                pcall(function() obj[property] = asset end)
+            end
         end
     end
 
@@ -62036,10 +62087,19 @@ local textureModeDropdown=textureSection:AddDropdown({
     Label="Texture mode",
     Options={"Remove texture","Blurry Texture","Minecraft Texture Pack","Fortnite Texture Pack"},
     Default="Remove texture",
+    Config={"Texture","Mode"},
     OnChanged=function(value)
         applyTextureMode(value, false)
     end
 })
+
+-- Restore and apply the persisted texture mode after the controls are created.
+-- The dropdown's Config path stores the selected value in the normal profile.
+task.defer(function()
+    if not K.destroyed and textureModeDropdown then
+        applyTextureMode(textureModeDropdown.Value, false)
+    end
+end)
 
 textureSection:AddButton({
     Label="Apply now",
