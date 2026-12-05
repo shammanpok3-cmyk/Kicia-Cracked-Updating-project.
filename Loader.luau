@@ -61454,6 +61454,9 @@ local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), t
 local textureGrid=textureTab:Grid({Columns=2})
 local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
 local texturePackConnection=nil
+local minecraftAutoConnection=nil
+local applyMinecraftPackPass
+local setMinecraftAutoApply
 local autoApplyOnExecute=false
 
 local function applyRemoveTexture(obj)
@@ -61675,11 +61678,15 @@ local function runFortniteTexturePack()
 end
 
 local function applyTextureMode(value, delayed)
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
+    if minecraftAutoConnection then
+        minecraftAutoConnection:Disconnect()
+        minecraftAutoConnection=nil
+    end
     if value=="Remove texture" then
-        if texturePackConnection then
-            texturePackConnection:Disconnect()
-            texturePackConnection=nil
-        end
         if delayed then
             task.spawn(function()
                 task.wait(1.5)
@@ -61690,12 +61697,21 @@ local function applyTextureMode(value, delayed)
         end
     elseif value=="Fortnite Texture Pack" then
         task.spawn(runFortniteTexturePack)
+    elseif value=="Minecraft Texture Pack" then
+        task.spawn(function()
+            if delayed then task.wait(1.5) end
+            if applyMinecraftPackPass then
+                local count=applyMinecraftPackPass()
+                print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
+                if setMinecraftAutoApply then setMinecraftAutoApply(true) end
+            end
+        end)
     end
 end
 
 local textureModeDropdown=textureSection:AddDropdown({
     Label="Texture mode",
-    Options={"Remove texture","Fortnite Texture Pack"},
+    Options={"Remove texture","Minecraft Texture Pack","Fortnite Texture Pack"},
     Default="Remove texture",
     OnChanged=function(value)
         applyTextureMode(value, false)
@@ -61731,7 +61747,7 @@ K.onUnload(function()
         texturePackConnection=nil
     end
 end)
-;local minecraftSection=textureGrid:AddSection({Title="Minecraft Texture Pack",Side="right"});
+;
 local function getMinecraftAsset(url)
     local success,result=pcall(function()
         if writefile and isfile and getcustomasset then
@@ -61847,7 +61863,7 @@ local function applyMinecraftPack(obj)
         replaceAsset("TextureID")
     end
 end
-local function applyMinecraftPackPass()
+applyMinecraftPackPass=function()
     local count=0
     for _,descendant in ipairs(game:GetDescendants()) do
         applyMinecraftPack(descendant)
@@ -61855,8 +61871,7 @@ local function applyMinecraftPackPass()
     end
     return count
 end
-local minecraftAutoConnection=nil
-local function setMinecraftAutoApply(enabled)
+setMinecraftAutoApply=function(enabled)
     getgenv().KiciaMinecraftPackAutoApply=enabled
     if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
     if enabled then
@@ -61874,14 +61889,6 @@ local function setMinecraftAutoApply(enabled)
         print("[Kicia] Minecraft Texture Pack auto-apply disabled.")
     end
 end
-minecraftSection:AddButton({Label="Apply now",OnClick=function()
-    local count=applyMinecraftPackPass()
-    print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
-end})
-minecraftSection:AddToggle({Label="Auto apply on execute",Default=getgenv().KiciaMinecraftPackAutoApply==true,OnChanged=function(enabled)
-    setMinecraftAutoApply(enabled==true)
-end})
-if getgenv().KiciaMinecraftPackAutoApply==true then setMinecraftAutoApply(true) end
 K.onUnload(function()
     if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
 end)
