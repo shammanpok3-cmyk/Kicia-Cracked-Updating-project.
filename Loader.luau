@@ -59,6 +59,9 @@ return true
 end
 local automaticFlags = {"Automatic", "IsAutomatic", "AutoFire", "FullAuto", "Continuous"}
 local function continuous(weapon)
+-- Only explicit weapon-mode metadata may enable a sustained blue state.
+-- InputSpammingEnabled describes input handling, not the weapon's fire mode;
+-- semi-auto weapons can expose it too, so it must never classify a weapon.
 local info = weapon and weapon.Info or {}
 for _, key in ipairs(automaticFlags) do
 if type(info[key]) == "boolean" then return info[key] end
@@ -66,15 +69,10 @@ end
 local mode = info.FireMode and normalized(info.FireMode) or ""
 if mode == "auto" or mode == "automatic" or mode == "fullauto" then return true end
 if mode == "semi" or mode == "semiauto" or mode == "single" or mode == "burst" then return false end
-local spam = info.InputSpammingEnabled
-if type(spam) == "table" then
-local value = spam.StartShooting
-return value ~= nil and value ~= false
-end
--- Do not infer full-auto from a short cooldown: some semi-auto weapons
--- have very fast shot intervals. Unknown fire modes use per-shot feedback.
+-- Unknown modes fail closed to per-shot feedback.
 return false
 end
+local SEMI_AUTO_PULSE = 0.075
 local function sample(weapon)
 local inner = weapon and weapon.Inner
 local data = weapon and weapon._data
@@ -189,7 +187,7 @@ or (ammo and self._ammo and ammo < self._ammo)
 or (shots and self._shots and shots > self._shots)
 self._cooldown, self._ammo, self._shots = cooldown, ammo, shots
 if fired and (self._firing or os.clock() <= self._pendingUntil) and not continuous(self._weapon) then
-self._pulseUntil = os.clock() + 0.14
+self._pulseUntil = os.clock() + SEMI_AUTO_PULSE
 end
 return fired == true
 end
@@ -225,7 +223,7 @@ if self._firing then self._pendingUntil = os.clock() + 0.15 end
 local observed = self:_PollShot()
 -- A single request can precede the client's ammo/cooldown update by a frame.
 -- Only the rising edge gets a fallback pulse; repeated requests cannot extend it.
-if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + 0.14 end
+if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + SEMI_AUTO_PULSE end
 if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
 self:_Render(true)
 end
