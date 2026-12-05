@@ -15066,7 +15066,14 @@ imageLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 imageLabel.Image = arg5.Icon
 imageLabel.BackgroundTransparency = 1
 imageLabel.Position = UDim2.fromScale(0.5, 0.5)
-imageLabel.Size = UDim2.fromOffset(page.TabIconSize, page.TabIconSize)
+local iconSize = page.TabIconSize
+local iconAssetId = string.match(arg5.Icon, "%d+")
+if iconAssetId == "111035196206285" or iconAssetId == "92155700308552" or iconAssetId == "108207188441273" or iconAssetId == "117069562646150" then
+-- These four Model Changer icons contain extra transparent padding, so
+-- enlarge only them without changing the size of any other tab icon.
+iconSize = math.floor(page.TabIconSize * 1.35 + 0.5)
+end
+imageLabel.Size = UDim2.fromOffset(iconSize, iconSize)
 imageLabel.BorderSizePixel = 0
 imageLabel.Parent = textButton
 end
@@ -62627,8 +62634,8 @@ local function buildModelChanger(_, menu)
     tbl17.w().ensureStorageDirectories(cacheFolder)
 
     local files = {
-        Body = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj", Path=cacheFolder.."/monster_body.obj"},
-        Logo = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj", Path=cacheFolder.."/monster_logo.obj"},
+        Body = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj", Path=cacheFolder.."/monster_body.mesh"},
+        Logo = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj", Path=cacheFolder.."/monster_logo.mesh"},
         Sound = {Url="https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3", Path=cacheFolder.."/monster_energy.mp3"},
         Icon = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true", Path=cacheFolder.."/monster_icon.png"},
     }
@@ -62651,15 +62658,78 @@ local function buildModelChanger(_, menu)
         return string.match(value, "%d+")
     end
 
+    local function hashString(value)
+        local hash = 5381
+        for index = 1, #value do
+            hash = (hash * 33 + value:byte(index)) % 4294967296
+        end
+        return string.format("%08x", hash)
+    end
+
+    -- Convert OBJ text into the custom mesh format used by keyaug_skin.lua.
+    local function objToMesh(source)
+        local vertices, uvs, normals, output = {}, {}, {}, {}
+        local triangles, faces = 0, 0
+        local function indexOf(value, count)
+            if value == nil or value == "" then return nil end
+            local index = tonumber(value)
+            if not index then return nil end
+            if index < 0 then return count + index + 1 end
+            return index
+        end
+        local function makeCorner(vertexIndex, uvIndex, normalIndex)
+            local position = vertices[indexOf(vertexIndex, #vertices) or 0]
+            if not position then return nil end
+            local normal = normals[indexOf(normalIndex, #normals) or 0] or {0, 1, 0}
+            local uv = uvs[indexOf(uvIndex, #uvs) or 0] or {0, 0}
+            return string.format("[%.5f,%.5f,%.5f][%.4f,%.4f,%.4f][%.5f,%.5f,0]",
+                position[1], position[2], position[3], normal[1], normal[2], normal[3], uv[1], 1 - uv[2])
+        end
+        for line in source:gmatch("[^\r\n]+") do
+            local prefix = line:sub(1, 2)
+            if prefix == "v " then
+                local x, y, z = line:match("^v%s+(%S+)%s+(%S+)%s+(%S+)")
+                vertices[#vertices + 1] = {tonumber(x) or 0, tonumber(y) or 0, tonumber(z) or 0}
+            elseif prefix == "vt" then
+                local u, v = line:match("^vt%s+(%S+)%s+(%S+)")
+                uvs[#uvs + 1] = {tonumber(u) or 0, tonumber(v) or 0}
+            elseif prefix == "vn" then
+                local x, y, z = line:match("^vn%s+(%S+)%s+(%S+)%s+(%S+)")
+                normals[#normals + 1] = {tonumber(x) or 0, tonumber(y) or 1, tonumber(z) or 0}
+            elseif prefix == "f " then
+                local corners = {}
+                for token in line:gmatch("%S+") do
+                    if token ~= "f" then
+                        local a, b, c = token:match("^(%-?%d+)/?(%-?%d*)/?(%-?%d*)")
+                        local corner = a and makeCorner(a, b, c)
+                        if corner then corners[#corners + 1] = corner end
+                    end
+                end
+                for index = 2, #corners - 1 do
+                    output[#output + 1] = corners[1]
+                    output[#output + 1] = corners[index]
+                    output[#output + 1] = corners[index + 1]
+                    triangles += 1
+                end
+                faces += 1
+                if faces % 4000 == 0 then task.wait() end
+            end
+        end
+        if triangles == 0 then return nil end
+        return "version 1.00\n" .. triangles .. "\n" .. table.concat(output), triangles
+    end
+
     local function getCustomAsset(definition)
         if customAssets[definition.Path] then return customAssets[definition.Path] end
         local write = K.fn("writefile")
         local isFile = K.fn("isfile")
         local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
+        local makeFolder = K.fn("makefolder")
         if not write or not getAsset then
-            warn("[Kicia] Monster Over Default War Horn needs writefile and getcustomasset/getsynasset.")
+            warn("[Kicia] Monster replacement needs writefile and getcustomasset/getsynasset.")
             return nil
         end
+        if makeFolder then pcall(makeFolder, cacheFolder) end
         local exists = false
         if isFile then
             local ok, result = pcall(isFile, definition.Path)
@@ -62670,6 +62740,17 @@ local function buildModelChanger(_, menu)
             if not ok or type(data) ~= "string" or #data == 0 then
                 warn("[Kicia] Monster asset download failed: " .. definition.Path)
                 return nil
+            end
+            if definition.Url:match("%.obj([%?].*)?$") then
+                local converted, triangleCount = objToMesh(data)
+                if not converted then
+                    warn("[Kicia] OBJ conversion failed (no valid faces): " .. definition.Path)
+                    return nil
+                end
+                data = converted
+                if triangleCount > 20000 then
+                    warn("[Kicia] Monster OBJ exceeds 20k triangles; the runtime may reject it.")
+                end
             end
             local wrote, writeResult = pcall(write, definition.Path, data)
             if not wrote or writeResult == false then
@@ -62686,6 +62767,30 @@ local function buildModelChanger(_, menu)
         return registered
     end
 
+    local meshParts = setmetatable({}, {__mode="k"})
+    local meshTemplates = {}
+    local function applyMeshPart(object, kind)
+        local asset = customAssets[files[kind].Path]
+        if not asset then return end
+        local assetService = cloneref(game:GetService("AssetService"))
+        local template = meshTemplates[asset]
+        if not template then
+            local ok, result = pcall(function() return assetService:CreateMeshPartAsync(asset) end)
+            if not ok or not result then
+                warn("[Kicia] CreateMeshPartAsync failed for " .. kind .. ": " .. tostring(result))
+                return
+            end
+            template = result
+            meshTemplates[asset] = template
+        end
+        if not meshParts[object] then
+            local ok, original = pcall(function() return object:Clone() end)
+            if ok and original then meshParts[object] = original end
+        end
+        local ok, err = pcall(function() object:ApplyMesh(template) end)
+        if not ok then warn("[Kicia] ApplyMesh failed for " .. kind .. ": " .. tostring(err)) end
+    end
+
     local function rememberAndSet(object, property, replacement)
         local ok, current = pcall(function() return object[property] end)
         if not ok or type(current) ~= "string" then return end
@@ -62700,16 +62805,9 @@ local function buildModelChanger(_, menu)
     local function applyToObject(object)
         if not enabled or not object then return end
         if object:IsA("MeshPart") then
-            -- Do not assign downloaded OBJ files directly to MeshPart.MeshId.
-            -- On some clients/executors that content type is not accepted and
-            -- the entire MeshPart renders invisible. Also recover a MeshPart
-            -- left pointing at a local OBJ by an earlier version of this feature.
             local ok, value = pcall(function() return object.MeshId end)
-            local originalId = ok and assetId(value) or nil
-            local originalMeshId = originalId and meshMap[originalId] and ("rbxassetid://" .. originalId) or nil
-            if originalMeshId and value ~= originalMeshId then
-                pcall(function() object.MeshId = originalMeshId end)
-            end
+            local kind = ok and meshMap[assetId(value)] or nil
+            if kind then applyMeshPart(object, kind) end
         elseif object:IsA("SpecialMesh") then
             local ok, value = pcall(function() return object.MeshId end)
             local kind = ok and meshMap[assetId(value)] or nil
@@ -62743,6 +62841,15 @@ local function buildModelChanger(_, menu)
             pcall(function() descendantConnection:Disconnect() end)
             descendantConnection = nil
         end
+        for object, originalMesh in pairs(meshParts) do
+            pcall(function()
+                if object and object.Parent and originalMesh then
+                    object:ApplyMesh(originalMesh)
+                end
+            end)
+            pcall(function() if originalMesh then originalMesh:Destroy() end end)
+        end
+        table.clear(meshParts)
         for object, properties in pairs(originals) do
             for property, state in pairs(properties) do
                 pcall(function()
