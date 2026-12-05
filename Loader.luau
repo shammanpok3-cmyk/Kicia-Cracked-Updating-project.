@@ -36,6 +36,267 @@ local _SoundService = game:GetService("SoundService")
 local _Lighting = game:GetService("Lighting")
 local _player = Players.LocalPlayer
 
+-- Visual-only mobile firing feedback. Uses ordinary GUI objects and render callbacks.
+do
+local RunService = _RunService
+local HttpService = _HttpService
+local player = _player
+local Indicator = {}
+Indicator.__index = Indicator
+local blue = Color3.fromRGB(0, 190, 255)
+local function normalized(value)
+return string.lower(tostring(value)):gsub("[^%w]", "")
+end
+local function actionName(value)
+local name = normalized(value)
+return name == "fire" or name == "firebutton" or name == "buttonfire" or name == "primaryfire"
+or name == "primaryfirebutton" or name == "shoot" or name == "shootbutton" or name == "buttonshoot"
+or name == "startshooting" or name == "shooting" or name == "shootcontrol" or name == "shootingbutton"
+end
+local function visible(object, gui)
+if not object or not object:IsDescendantOf(gui) then return false end
+local node = object
+while node and node ~= gui do
+if node:IsA("GuiObject") and not node.Visible then return false end
+if node:IsA("ScreenGui") and not node.Enabled then return false end
+node = node.Parent
+end
+return true
+end
+local function score(object, gui)
+if not visible(object, gui) then return nil end
+local node, depth, action, mobile = object, 0, false, false
+while node and node ~= gui and depth < 9 do
+local name = normalized(node.Name)
+if name:find("oahtware", 1, true) or name:find("kicia", 1, true) then return nil end
+if depth < 3 then
+if actionName(name) then action = true end
+for _, key in ipairs({"Action", "ActionName", "Input", "InputName", "Control"}) do
+local ok, value = pcall(function() return node:GetAttribute(key) end)
+if ok and value and actionName(value) then action = true end
+end
+end
+if name:find("mobile", 1, true) or name:find("touch", 1, true) then mobile = true end
+node, depth = node.Parent, depth + 1
+end
+if not action or not (mobile or UserInputService.TouchEnabled) then return nil end
+return (mobile and 20 or 0) + (actionName(object.Name) and 10 or 0) + (object:IsA("GuiButton") and 6 or 0)
+end
+local automaticFlags = {"Automatic", "IsAutomatic", "AutoFire", "FullAuto", "Continuous"}
+local function continuous(weapon)
+local info = weapon and weapon.Info or {}
+for _, key in ipairs(automaticFlags) do
+if type(info[key]) == "boolean" then return info[key] end
+end
+local mode = info.FireMode and normalized(info.FireMode) or ""
+if mode == "auto" or mode == "automatic" or mode == "fullauto" then return true end
+if mode == "semi" or mode == "semiauto" or mode == "single" or mode == "burst" then return false end
+local spam = info.InputSpammingEnabled
+if type(spam) == "table" then
+local value = spam.StartShooting
+return value ~= nil and value ~= false
+end
+-- Older weapon definitions expose only their firing interval.
+return (tonumber(info.ShootCooldown) or 1) <= 0.2
+end
+local function sample(weapon)
+local inner = weapon and weapon.Inner
+local data = weapon and weapon._data
+return inner and tonumber(inner._shoot_cooldown), data and tonumber(data.Ammo), weapon and tonumber(weapon.ShotRequestCount)
+end
+function Indicator.new()
+local self = setmetatable({ _button=nil, _manual=nil, _nativeSaved={}, _nextScan=0,
+_weapon=nil, _firing=false, _held=false, _pulseUntil=0, _pendingUntil=0,
+_bound=false, _destroyed=false, _warned=false,
+_bindName="OahtwareMobileShoot_" .. HttpService:GenerateGUID(false) }, Indicator)
+Indicator.Current = self
+return self
+end
+function Indicator:_ClearVisual()
+if not self._hasNativeVisual then return end
+self._hasNativeVisual = false
+if self._nativeSaved then
+for object, properties in pairs(self._nativeSaved) do
+for property, state in pairs(properties) do
+pcall(function()
+-- Preserve a newer state supplied by the game's own UI or a real touch.
+if object[property] == state.Applied then object[property] = state.Original end
+end)
+end
+end
+table.clear(self._nativeSaved)
+end
+end
+function Indicator:_SetNative(object, property, value)
+self._hasNativeVisual = true
+self._nativeSaved = self._nativeSaved or {}
+local saved = self._nativeSaved[object]
+if not saved then saved = {}; self._nativeSaved[object] = saved end
+local current = object[property]
+local state = saved[property]
+if not state then
+state = { Original = current, Applied = value }
+saved[property] = state
+elseif current ~= state.Applied then
+-- Remember the latest native idle/touch value before reasserting feedback.
+state.Original = current
+end
+state.Applied = value
+if current ~= value then object[property] = value end
+end
+function Indicator:_FindButton()
+local gui = player:FindFirstChild("PlayerGui")
+if not gui then return nil end
+local main = gui:FindFirstChild("MainGui")
+local mobile = main and main:FindFirstChild("MobileInputs")
+local buttons = mobile and mobile:FindFirstChild("Buttons")
+local exact = buttons and buttons:FindFirstChild("mobile_shoot")
+exact = exact or gui:FindFirstChild("mobile_shoot", true)
+if exact then
+self._hiddenNative = not visible(exact, gui)
+if exact:IsA("GuiObject") and not self._hiddenNative then return exact end
+return nil
+end
+if self._manual and visible(self._manual, gui) then return self._manual end
+return nil
+end
+function Indicator:_Show()
+local gui = player:FindFirstChild("PlayerGui")
+if not gui then self:_ClearVisual() return end
+local button = self._button
+if button and not visible(button, gui) then
+self:_ClearVisual()
+self._button, button = nil, nil
+end
+if not button and os.clock() >= self._nextScan then
+self._nextScan = os.clock() + 0.25
+button = self:_FindButton()
+self._button = button
+end
+if not button then
+if not self._warned then
+self._warned = true
+warn(self._hiddenNative and "[Oahtware] mobile_shoot is hidden. Enable/show the shoot button in the game's mobile layout; Oahtware will not override your layout visibility." or "[Oahtware] Native mobile_shoot control not found in PlayerGui.")
+end
+return
+end
+local container, icon = self._nativeContainer, self._nativeIcon
+if not container or container.Parent ~= button or not icon or icon.Parent ~= container then
+container = button:FindFirstChild("IconContainer")
+icon = container and container:FindFirstChild("Icon")
+self._nativeContainer, self._nativeIcon = container, icon
+end
+if not container or not container:IsA("ImageLabel") or not icon or not icon:IsA("ImageLabel") then
+if not self._warnedStructure then
+self._warnedStructure = true
+warn("[Oahtware] mobile_shoot is missing its native IconContainer/Icon artwork; no overlay will be created.")
+end
+return
+end
+-- Recorded native shared-button pressed styling. Keep the game's image assets.
+-- The visible blue appearance is in these existing ImageLabels, not PressedImage.
+self:_SetNative(container, "ImageTransparency", 0)
+self:_SetNative(icon, "ImageTransparency", 0)
+self:_SetNative(icon, "ImageColor3", blue)
+end
+function Indicator:TrackWeapon(weapon)
+if self._weapon == weapon then return end
+self._weapon = weapon
+self._cooldown, self._ammo, self._shots = sample(weapon)
+self._firing, self._held = false, false
+self._pulseUntil, self._pendingUntil = 0, 0
+self:_ClearVisual()
+end
+function Indicator:_PollShot()
+local cooldown, ammo, shots = sample(self._weapon)
+local fired = (cooldown and self._cooldown and cooldown > self._cooldown + 0.0001)
+or (ammo and self._ammo and ammo < self._ammo)
+or (shots and self._shots and shots > self._shots)
+self._cooldown, self._ammo, self._shots = cooldown, ammo, shots
+if fired and (self._firing or os.clock() <= self._pendingUntil) and not continuous(self._weapon) then
+self._pulseUntil = os.clock() + 0.5
+end
+return fired == true
+end
+function Indicator:_Render(skipPoll)
+if self._destroyed then return end
+if not skipPoll then self:_PollShot() end
+local hasAmmo = self._ammo == nil or self._ammo > 0
+if (self._held and hasAmmo) or os.clock() < self._pulseUntil then
+self:_Show()
+else
+self:_ClearVisual()
+-- No idle render callback after firing/pending feedback has finished.
+if not self._firing and os.clock() > self._pendingUntil and self._bound then
+RunService:UnbindFromRenderStep(self._bindName)
+self._bound = false
+end
+end
+end
+function Indicator:_StartRender()
+if self._bound then return end
+self._bound = true
+RunService:BindToRenderStep(self._bindName, Enum.RenderPriority.Last.Value + 100, function()
+self:_Render()
+end)
+end
+function Indicator:SetFiring(firing, weapon)
+if self._destroyed then return end
+self:TrackWeapon(weapon)
+local rising = firing == true and not self._firing
+self._firing = firing == true
+self._held = self._firing and continuous(weapon)
+if self._firing then self._pendingUntil = os.clock() + 0.15 end
+local observed = self:_PollShot()
+-- A single request can precede the client's ammo/cooldown update by a frame.
+-- Only the rising edge gets a fallback pulse; repeated requests cannot extend it.
+if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + 0.5 end
+if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
+self:_Render(true)
+end
+function Indicator:SetActive(active)
+if active then self:SetFiring(true, self._weapon) return end
+self._firing, self._held = false, false
+self._pulseUntil, self._pendingUntil = 0, 0
+self:_ClearVisual()
+if self._bound then RunService:UnbindFromRenderStep(self._bindName); self._bound = false end
+end
+function Indicator:BeginPick()
+if self._pickConnection then self._pickConnection:Disconnect() end
+warn("[Oahtware] Tap the game's shoot button once to select its visual control.")
+self._pickConnection = UserInputService.InputBegan:Connect(function(input)
+if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+local gui = player:FindFirstChild("PlayerGui")
+if not gui then return end
+local objects = gui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+local choice
+for _, object in ipairs(objects) do
+if object.Name ~= "__OahtwareShootFeedback" and object:IsA("GuiButton") then choice = object; break end
+end
+choice = choice or objects[1]
+if not choice then return end
+if not choice then return end
+self._pickConnection:Disconnect(); self._pickConnection = nil
+self:_ClearVisual()
+self._manual, self._button = choice, choice
+self._nextScan, self._warned = 0, false
+warn("[Oahtware] Selected mobile shoot control: " .. choice:GetFullName())
+end)
+end
+function Indicator:Destroy()
+self:SetActive(false)
+self._destroyed = true
+if self._pickConnection then self._pickConnection:Disconnect(); self._pickConnection = nil end
+self._manual, self._button, self._weapon = nil, nil, nil
+if Indicator.Current == self then Indicator.Current = nil end
+end
+K.MobileShootIndicator = Indicator
+end
+K.onUnload(function()
+    local indicator = K.MobileShootIndicator and K.MobileShootIndicator.Current
+    if indicator then pcall(function() indicator:Destroy() end) end
+end)
+
 local rawget, rawset = rawget, rawset
 
 function K.fn(name)
@@ -19710,7 +19971,7 @@ Labels = { NotReloading = "Not Reloading", ScopedIn = "Scoped In" },
 },
 TargetConditions = { Options = { Vulnerable = true, NotDeflecting = true, NotShielded = true }, Labels = {} },
 TargetHitboxes = { Kind = "Stateful", Classes = fn36() },
-Extension = { ReactionTime = 0, ReleaseTime = 0 },
+Extension = { ReactionTime = 0, ReleaseTime = 0, MobileShootButton = false },
 }
 
 return {
@@ -55431,11 +55692,17 @@ _targetHitboxes = data.Triggerbot.TargetHitboxes[v119.DefaultProfile.Class],
 _active = false,
 _reactionElapsed = nil,
 _releaseRemaining = 0,
+_mobileShootIndicator = triggerbot:Add(K.MobileShootIndicator.new()),
 }, index2)
 
 obj._trove:Add(v116:ObserveEnabledKeybind({ "Triggerbot" }, function(active)
 obj._active = active
+if not active then obj._mobileShootIndicator:SetActive(false) end
 end))
+
+triggerbot:Connect(v115:GetPropertyChangedSignal({ "Triggerbot", "MobileShootButton" }), function(enabled)
+if not enabled then obj._mobileShootIndicator:SetActive(false) end
+end)
 
 local function fn36(...) end
 local v124 = nil
@@ -55465,6 +55732,7 @@ end
 index2.ResetFiringState = function(arg)
 arg._reactionElapsed = nil
 arg._releaseRemaining = 0
+if arg._mobileShootIndicator then arg._mobileShootIndicator:SetActive(false) end
 end
 
 index2._CheckCrosshair = function(arg, arg2, arg3)
@@ -55542,6 +55810,7 @@ end
 if v124 and arg._reactionElapsed ~= nil and arg._reactionElapsed >= triggerbot.ReactionTime then
 arg._releaseRemaining = triggerbot.ReleaseTime
 inner.FighterState:Input("StartShooting")
+if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(true, equipped) end
 return
 end
 
@@ -55549,6 +55818,9 @@ arg._releaseRemaining = math.max(0, arg._releaseRemaining - arg2)
 
 if arg._releaseRemaining > v86[186] then
 inner.FighterState:Input("StartShooting")
+if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(true, equipped) end
+else
+if triggerbot.MobileShootButton then arg._mobileShootIndicator:SetFiring(false, equipped) end
 end
 end
 
@@ -60138,7 +60410,7 @@ return h9.c
 end
 end
 do 
-local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
+local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddToggle({Label="Mobile shoot button",Tooltip="Show the game's native shoot button in blue while Triggerbot fires (mobile).",Config={"Triggerbot","MobileShootButton"}});S:AddButton({Label="Select shoot button",Tooltip="If automatic detection misses it, press this and tap the game's shoot button once.",OnClick=function()local indicator=K.MobileShootIndicator.Current;if indicator then indicator:BeginPick();end;end});S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
 
 tbl17.ia = function()
 local ia = tbl17.cache.ia
