@@ -292,11 +292,6 @@ if Indicator.Current == self then Indicator.Current = nil end
 end
 K.MobileShootIndicator = Indicator
 end
-K.onUnload(function()
-    local indicator = K.MobileShootIndicator and K.MobileShootIndicator.Current
-    if indicator then pcall(function() indicator:Destroy() end) end
-end)
-
 local rawget, rawset = rawget, rawset
 
 function K.fn(name)
