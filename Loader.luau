@@ -57,21 +57,6 @@ node = node.Parent
 end
 return true
 end
-local automaticFlags = {"Automatic", "IsAutomatic", "AutoFire", "FullAuto", "Continuous"}
-local function continuous(weapon)
--- Only explicit weapon-mode metadata may enable a sustained blue state.
--- InputSpammingEnabled describes input handling, not the weapon's fire mode;
--- semi-auto weapons can expose it too, so it must never classify a weapon.
-local info = weapon and weapon.Info or {}
-for _, key in ipairs(automaticFlags) do
-if type(info[key]) == "boolean" then return info[key] end
-end
-local mode = info.FireMode and normalized(info.FireMode) or ""
-if mode == "auto" or mode == "automatic" or mode == "fullauto" then return true end
-if mode == "semi" or mode == "semiauto" or mode == "single" or mode == "burst" then return false end
--- Unknown modes fail closed to per-shot feedback.
-return false
-end
 local SEMI_AUTO_PULSE = 0.075
 local function sample(weapon)
 local inner = weapon and weapon.Inner
@@ -80,7 +65,8 @@ return inner and tonumber(inner._shoot_cooldown), data and tonumber(data.Ammo), 
 end
 function Indicator.new()
 local self = setmetatable({ _button=nil, _nativeSaved={}, _nextScan=0,
-_weapon=nil, _firing=false, _held=false, _pulseUntil=0, _pendingUntil=0,
+_weapon=nil, _firing=false, _held=false, _autoConfirmed=false,
+_shotsInHold=0, _lastShotRequestCount=nil, _pulseUntil=0, _pendingUntil=0,
 _bound=false, _destroyed=false, _warned=false,
 _bindName="OahtwareMobileShoot_" .. HttpService:GenerateGUID(false) }, Indicator)
 Indicator.Current = self
@@ -177,6 +163,8 @@ if self._weapon == weapon then return end
 self._weapon = weapon
 self._cooldown, self._ammo, self._shots = sample(weapon)
 self._firing, self._held = false, false
+self._autoConfirmed, self._shotsInHold = false, 0
+self._lastShotRequestCount = self._shots
 self._pulseUntil, self._pendingUntil = 0, 0
 self:_ClearVisual()
 end
@@ -186,16 +174,29 @@ local fired = (cooldown and self._cooldown and cooldown > self._cooldown + 0.000
 or (ammo and self._ammo and ammo < self._ammo)
 or (shots and self._shots and shots > self._shots)
 self._cooldown, self._ammo, self._shots = cooldown, ammo, shots
-if fired and (self._firing or os.clock() <= self._pendingUntil) and not continuous(self._weapon) then
-self._pulseUntil = os.clock() + SEMI_AUTO_PULSE
+if fired then
+if self._firing then
+    local currentShots = shots
+    local previousShots = self._lastShotRequestCount
+    if currentShots ~= nil and previousShots ~= nil and currentShots > previousShots then
+        self._shotsInHold = self._shotsInHold + (currentShots - previousShots)
+        -- Confirm sustained fire from actual consecutive shot requests, not
+        -- InputSpammingEnabled metadata that can also exist on semi-auto guns.
+        if self._shotsInHold >= 2 then self._autoConfirmed = true end
+    end
 end
+if (self._firing or os.clock() <= self._pendingUntil) and not self._autoConfirmed then
+    self._pulseUntil = os.clock() + SEMI_AUTO_PULSE
+end
+end
+self._lastShotRequestCount = shots
 return fired == true
 end
 function Indicator:_Render(skipPoll)
 if self._destroyed then return end
 if not skipPoll then self:_PollShot() end
 local hasAmmo = self._ammo == nil or self._ammo > 0
-if (self._held and hasAmmo) or os.clock() < self._pulseUntil then
+if (self._held and self._autoConfirmed and hasAmmo) or os.clock() < self._pulseUntil then
 self:_Show()
 else
 self:_ClearVisual()
@@ -218,12 +219,19 @@ if self._destroyed then return end
 self:TrackWeapon(weapon)
 local rising = firing == true and not self._firing
 self._firing = firing == true
-self._held = self._firing and continuous(weapon)
+self._held = self._firing
+if rising then
+self._autoConfirmed, self._shotsInHold = false, 0
+self._lastShotRequestCount = self._shots
+end
+if not self._firing then
+self._autoConfirmed, self._shotsInHold = false, 0
+end
 if self._firing then self._pendingUntil = os.clock() + 0.15 end
 local observed = self:_PollShot()
 -- A single request can precede the client's ammo/cooldown update by a frame.
 -- Only the rising edge gets a fallback pulse; repeated requests cannot extend it.
-if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + SEMI_AUTO_PULSE end
+if rising and not observed and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + SEMI_AUTO_PULSE end
 if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
 self:_Render(true)
 end
@@ -249,6 +257,7 @@ function Indicator:SetActive(active)
 if active then self:SetFiring(true, self._weapon) return end
 self._sources = {}
 self._firing, self._held = false, false
+self._autoConfirmed, self._shotsInHold = false, 0
 self._pulseUntil, self._pendingUntil = 0, 0
 self:_ClearVisual()
 if self._bound then RunService:UnbindFromRenderStep(self._bindName); self._bound = false end
