@@ -3,40 +3,13 @@ local __kiciaRagebotAttacking = false
 if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
 
--- Singleton carrier via _G. rawget/rawset bypass any __index/__newindex
--- metamethods the game side may have installed on the global table.
-local rawget, rawset = rawget, rawset
-local _G_KEY = "__KiciaRebuild"
-do
-    local existing = rawget(_G, _G_KEY)
-    if type(existing) == "table" and type(existing.Unload) == "function" then
-        pcall(existing.Unload)
-    end
+if getgenv().KiciaRebuild and getgenv().KiciaRebuild.Unload then
+    pcall(getgenv().KiciaRebuild.Unload)
 end
-
 local K: { [string]: any } = { connections = {}, cleanups = {}, destroyed = false }
-rawset(_G, _G_KEY, K)
+getgenv().KiciaRebuild = K
 
--- Probe executor globals without getgenv().
--- Pass 1: rawget on _G — works on UNC-compliant executors where _G is the
---         executor env.
--- Pass 2: load() trick — load() inherits the executor's upvalue environment,
---         so it resolves names that live there even when _G is a separate table
---         (Synapse X, some others). Falls back cleanly to nil.
-local function probeGlobal(names: {string}): ((...any) -> ...any)?
-    for _, name in ipairs(names) do
-        local v = rawget(_G, name)
-        if type(v) == "function" then return v end
-    end
-    for _, name in ipairs(names) do
-        local ok, fn = pcall(load, "return " .. name)
-        if ok and type(fn) == "function" then
-            local ok2, result = pcall(fn)
-            if ok2 and type(result) == "function" then return result end
-        end
-    end
-    return nil
-end
+
 
 function K.Unload()
     if K.destroyed then return end
@@ -46,7 +19,7 @@ function K.Unload()
     end
     for _, f in ipairs(K.cleanups) do pcall(f) end
     if K.GlobalTrove then pcall(function() K.GlobalTrove:Destroy() end) end
-    if rawget(_G, _G_KEY) == K then rawset(_G, _G_KEY, nil) end
+    if getgenv().KiciaRebuild == K then getgenv().KiciaRebuild = nil end
 end
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -63,14 +36,250 @@ local _SoundService = game:GetService("SoundService")
 local _Lighting = game:GetService("Lighting")
 local _player = Players.LocalPlayer
 
-function K.fn(name: string): ((...any) -> ...any)?
-    return probeGlobal({ name })
+-- Visual-only mobile firing feedback. Uses ordinary GUI objects and render callbacks.
+do
+local RunService = _RunService
+local HttpService = _HttpService
+local player = _player
+local Indicator = {}
+Indicator.__index = Indicator
+local blue = Color3.fromRGB(0, 190, 255)
+local function normalized(value)
+return string.lower(tostring(value)):gsub("[^%w]", "")
+end
+local function visible(object, gui)
+if not object or not object:IsDescendantOf(gui) then return false end
+local node = object
+while node and node ~= gui do
+if node:IsA("GuiObject") and not node.Visible then return false end
+if node:IsA("ScreenGui") and not node.Enabled then return false end
+node = node.Parent
+end
+return true
+end
+local automaticFlags = {"Automatic", "IsAutomatic", "AutoFire", "FullAuto", "Continuous"}
+local function continuous(weapon)
+local info = weapon and weapon.Info or {}
+for _, key in ipairs(automaticFlags) do
+if type(info[key]) == "boolean" then return info[key] end
+end
+local mode = info.FireMode and normalized(info.FireMode) or ""
+if mode == "auto" or mode == "automatic" or mode == "fullauto" then return true end
+if mode == "semi" or mode == "semiauto" or mode == "single" or mode == "burst" then return false end
+local spam = info.InputSpammingEnabled
+if type(spam) == "table" then
+local value = spam.StartShooting
+return value ~= nil and value ~= false
+end
+-- Do not infer full-auto from a short cooldown: some semi-auto weapons
+-- have very fast shot intervals. Unknown fire modes use per-shot feedback.
+return false
+end
+local function sample(weapon)
+local inner = weapon and weapon.Inner
+local data = weapon and weapon._data
+return inner and tonumber(inner._shoot_cooldown), data and tonumber(data.Ammo), weapon and tonumber(weapon.ShotRequestCount)
+end
+function Indicator.new()
+local self = setmetatable({ _button=nil, _nativeSaved={}, _nextScan=0,
+_weapon=nil, _firing=false, _held=false, _pulseUntil=0, _pendingUntil=0,
+_bound=false, _destroyed=false, _warned=false,
+_bindName="OahtwareMobileShoot_" .. HttpService:GenerateGUID(false) }, Indicator)
+Indicator.Current = self
+return self
+end
+function Indicator:_ClearVisual()
+if not self._hasNativeVisual then return end
+self._hasNativeVisual = false
+if self._nativeSaved then
+for object, properties in pairs(self._nativeSaved) do
+for property, state in pairs(properties) do
+pcall(function()
+-- Preserve a newer state supplied by the game's own UI or a real touch.
+if object[property] == state.Applied then object[property] = state.Original end
+end)
+end
+end
+table.clear(self._nativeSaved)
+end
+end
+function Indicator:_SetNative(object, property, value)
+self._hasNativeVisual = true
+self._nativeSaved = self._nativeSaved or {}
+local saved = self._nativeSaved[object]
+if not saved then saved = {}; self._nativeSaved[object] = saved end
+local current = object[property]
+local state = saved[property]
+if not state then
+state = { Original = current, Applied = value }
+saved[property] = state
+elseif current ~= state.Applied then
+-- Remember the latest native idle/touch value before reasserting feedback.
+state.Original = current
+end
+state.Applied = value
+if current ~= value then object[property] = value end
+end
+function Indicator:_FindButton()
+local gui = player:FindFirstChild("PlayerGui")
+if not gui then return nil end
+local main = gui:FindFirstChild("MainGui")
+local mobile = main and main:FindFirstChild("MobileInputs")
+local buttons = mobile and mobile:FindFirstChild("Buttons")
+-- The game's confirmed native shoot control path:
+-- PlayerGui.MainGui.MobileInputs.Buttons.mobile_shoot
+if not buttons then return nil end
+local exact = buttons:FindFirstChild("mobile_shoot")
+if not exact then return nil end
+self._hiddenNative = not visible(exact, gui)
+if exact:IsA("GuiObject") and not self._hiddenNative then return exact end
+return nil
+end
+function Indicator:_Show()
+local gui = player:FindFirstChild("PlayerGui")
+if not gui then self:_ClearVisual() return end
+local button = self._button
+if button and not visible(button, gui) then
+self:_ClearVisual()
+self._button, button = nil, nil
+end
+if not button and os.clock() >= self._nextScan then
+self._nextScan = os.clock() + 0.25
+button = self:_FindButton()
+self._button = button
+end
+if not button then
+if not self._warned then
+self._warned = true
+warn(self._hiddenNative and "[Oahtware] mobile_shoot is hidden. Enable/show the shoot button in the game's mobile layout; Oahtware will not override your layout visibility." or "[Oahtware] Native mobile_shoot control not found in PlayerGui.")
+end
+return
+end
+local container, icon = self._nativeContainer, self._nativeIcon
+if not container or container.Parent ~= button or not icon or icon.Parent ~= container then
+container = button:FindFirstChild("IconContainer")
+icon = container and container:FindFirstChild("Icon")
+self._nativeContainer, self._nativeIcon = container, icon
+end
+if not container or not container:IsA("ImageLabel") or not icon or not icon:IsA("ImageLabel") then
+if not self._warnedStructure then
+self._warnedStructure = true
+warn("[Oahtware] mobile_shoot is missing its native IconContainer/Icon artwork; no overlay will be created.")
+end
+return
+end
+-- Recorded native shared-button pressed styling. Keep the game's image assets.
+-- The visible blue appearance is in these existing ImageLabels, not PressedImage.
+self:_SetNative(container, "ImageTransparency", 0)
+self:_SetNative(icon, "ImageTransparency", 0)
+self:_SetNative(icon, "ImageColor3", blue)
+end
+function Indicator:TrackWeapon(weapon)
+if self._weapon == weapon then return end
+self._weapon = weapon
+self._cooldown, self._ammo, self._shots = sample(weapon)
+self._firing, self._held = false, false
+self._pulseUntil, self._pendingUntil = 0, 0
+self:_ClearVisual()
+end
+function Indicator:_PollShot()
+local cooldown, ammo, shots = sample(self._weapon)
+local fired = (cooldown and self._cooldown and cooldown > self._cooldown + 0.0001)
+or (ammo and self._ammo and ammo < self._ammo)
+or (shots and self._shots and shots > self._shots)
+self._cooldown, self._ammo, self._shots = cooldown, ammo, shots
+if fired and (self._firing or os.clock() <= self._pendingUntil) and not continuous(self._weapon) then
+self._pulseUntil = os.clock() + 0.14
+end
+return fired == true
+end
+function Indicator:_Render(skipPoll)
+if self._destroyed then return end
+if not skipPoll then self:_PollShot() end
+local hasAmmo = self._ammo == nil or self._ammo > 0
+if (self._held and hasAmmo) or os.clock() < self._pulseUntil then
+self:_Show()
+else
+self:_ClearVisual()
+-- No idle render callback after firing/pending feedback has finished.
+if not self._firing and os.clock() > self._pendingUntil and self._bound then
+RunService:UnbindFromRenderStep(self._bindName)
+self._bound = false
+end
+end
+end
+function Indicator:_StartRender()
+if self._bound then return end
+self._bound = true
+RunService:BindToRenderStep(self._bindName, Enum.RenderPriority.Last.Value + 100, function()
+self:_Render()
+end)
+end
+function Indicator:SetFiring(firing, weapon)
+if self._destroyed then return end
+self:TrackWeapon(weapon)
+local rising = firing == true and not self._firing
+self._firing = firing == true
+self._held = self._firing and continuous(weapon)
+if self._firing then self._pendingUntil = os.clock() + 0.15 end
+local observed = self:_PollShot()
+-- A single request can precede the client's ammo/cooldown update by a frame.
+-- Only the rising edge gets a fallback pulse; repeated requests cannot extend it.
+if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + 0.14 end
+if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
+self:_Render(true)
+end
+function Indicator:SetSource(source, firing, weapon)
+if self._destroyed then return end
+self._sources = self._sources or {}
+if firing then
+self._sources[source] = weapon or self._weapon
+else
+self._sources[source] = nil
+end
+local activeWeapon
+for _, trackedWeapon in pairs(self._sources) do
+if trackedWeapon then activeWeapon = trackedWeapon break end
+end
+if activeWeapon then
+self:SetFiring(true, activeWeapon)
+else
+self:SetFiring(false, weapon or self._weapon)
+end
+end
+function Indicator:SetActive(active)
+if active then self:SetFiring(true, self._weapon) return end
+self._sources = {}
+self._firing, self._held = false, false
+self._pulseUntil, self._pendingUntil = 0, 0
+self:_ClearVisual()
+if self._bound then RunService:UnbindFromRenderStep(self._bindName); self._bound = false end
+end
+function Indicator:Destroy()
+self:SetActive(false)
+self._destroyed = true
+self._button, self._weapon = nil, nil
+if Indicator.Current == self then Indicator.Current = nil end
+end
+Indicator.Shared = Indicator.new()
+table.insert(K.cleanups, function()
+if Indicator.Shared then Indicator.Shared:Destroy() end
+end)
+K.MobileShootIndicator = Indicator
+end
+local rawget, rawset = rawget, rawset
+
+function K.fn(name)
+    local v
+    pcall(function() v = getgenv()[name] end)
+    if type(v) ~= "function" then pcall(function() v = getgenv()[name] end) end
+    return type(v) == "function" and v or nil
 end
 
-local getthreadidentity_ = probeGlobal({ "getthreadidentity", "getidentity" })
-local setthreadidentity_ = probeGlobal({ "setthreadidentity", "setidentity" })
-local _sethiddenproperty  = probeGlobal({ "sethiddenproperty" })
-local gethui_             = probeGlobal({ "gethui" })
+local getthreadidentity_ = K.fn("getthreadidentity") or K.fn("getidentity")
+local setthreadidentity_ = K.fn("setthreadidentity") or K.fn("setidentity")
+local _sethiddenproperty = K.fn("sethiddenproperty")
+local gethui_ = K.fn("gethui")
 local function identity(n)
     if not setthreadidentity_ then return function() end end
     local old = getthreadidentity_ and getthreadidentity_() or nil
@@ -435,8 +644,10 @@ local setclipboard = K.fn("setclipboard") or K.fn("toclipboard") or function() e
 --  Rivals AC bypass - derived from session analysis (message-4 / 11-22).
 --==========================================================================
 do
+	local _genv = getgenv()
 	local function _get(name)
-		return probeGlobal({ name })
+		local v = _genv[name]
+		return type(v) == "function" and v or nil
 	end
 
 	local _setstackhidden = _get("setstackhidden")
@@ -484,17 +695,9 @@ do
 end
 
 local InstanceHandle
-do
-    local v = rawget(_G, "InstanceHandle")
-    if type(v) ~= "table" then
-        local ok, fn = pcall(load, "return InstanceHandle")
-        if ok and type(fn) == "function" then
-            local ok2, r = pcall(fn)
-            if ok2 and type(r) == "table" then v = r end
-        end
-    end
-    InstanceHandle = v or { new = function(x) return x end }
-end
+pcall(function() InstanceHandle = getgenv().InstanceHandle end)
+if InstanceHandle == nil then pcall(function() InstanceHandle = getgenv().InstanceHandle end) end
+if InstanceHandle == nil then InstanceHandle = { new = function(x) return x end } end
 
 
 
@@ -17957,7 +18160,7 @@ local marker = "kiciarebuild/rerun_after_teleport.txt"
 local url = "https://raw.githubusercontent.com/shammanpok3-cmyk/Kicia-Cracked-Updating-project./refs/heads/main/Loader.luau"
 local read = K.fn("readfile")
 local write = K.fn("writefile")
-local synApi = rawget(_G, "syn")
+local synApi = getgenv().syn
 local queue = K.fn("queue_on_teleport") or K.fn("queueonteleport")
     or (type(synApi) == "table" and synApi.queue_on_teleport)
 local queued = false
@@ -17978,8 +18181,7 @@ local function setQueueEnabled(enabled)
         end
         local payload = string.format([[if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
-local rawget = rawget
-local read = rawget(_G, "readfile") or readfile
+local read = getgenv().readfile or readfile
 local ok, enabled = pcall(read, %q)
 if ok and enabled == "1" then
     local loaded, err = pcall(function() loadstring(game:HttpGet(%q))() end)
@@ -19932,7 +20134,7 @@ return bd.c
 end
 end
 do 
-local function fn35()local I= tbl17 .i().atomic; tbl17 .aZ();local W,N,P= tbl17 .aU(), tbl17 .aW(), tbl17 .aY();return{Aimbot=W.buildConfig(),SilentAim=N.buildConfig(),Triggerbot=P.buildConfig(),Ragebot={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Stability=0.15,ShootFrames=1,PrioritizeHackers=false,Weapons={Priority=I({"Primary","Secondary","Melee"}),Enabled={Primary=true,Secondary=true,Melee=true},OnEmpty="SwapOrReload"},Evasion={Mode="Random",Random={AnchorFromCharacter=false,BaseRadius=100,RadiusRandomFactor=0.5},ProjectileBreaker={DepthForward={Min=0,Max=4},DepthForwardFrequency=5,DepthUp={Min=0,Max=5.5},DepthUpFrequency=5,RepositionInterval=0.3,FallbackAnchorFromCharacter=false,FallbackBaseRadius=100,FallbackRadiusRandomFactor=0.5},Translocate={Offset=-5}},UtilizeHealthLead=false},Flickbot={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false},Fov={Radius=150,Circle={Visible=false,Stroke={Gradient=ColorSequence.new(Color3.fromRGB(255,0,0)),Transparency=0,Thickness=1},Fill={Enabled=false,Gradient=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,245,238)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(255,200,180)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,140,105))}),Transparency=0.15},Animated={Enabled=false,Speed=90}}},ActivationConditions={NotReloading=true,ScopedIn=false},TargetConditions={Visible=true,Vulnerable=true,NotDeflecting=true,NotShielded=true,WithinFov=true},Shoot=false,ShotDelay=0,Cooldown=250,FlickDuration=100,SpeedRandomness=0,Curveness=0}};end
+local function fn35()local I= tbl17 .i().atomic; tbl17 .aZ();local W,N,P= tbl17 .aU(), tbl17 .aW(), tbl17 .aY();return{MobileShootButton=false,Aimbot=W.buildConfig(),SilentAim=N.buildConfig(),Triggerbot=P.buildConfig(),Ragebot={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Stability=0.15,ShootFrames=1,PrioritizeHackers=false,Weapons={Priority=I({"Primary","Secondary","Melee"}),Enabled={Primary=true,Secondary=true,Melee=true},OnEmpty="SwapOrReload"},Evasion={Mode="Random",Random={AnchorFromCharacter=false,BaseRadius=100,RadiusRandomFactor=0.5},ProjectileBreaker={DepthForward={Min=0,Max=4},DepthForwardFrequency=5,DepthUp={Min=0,Max=5.5},DepthUpFrequency=5,RepositionInterval=0.3,FallbackAnchorFromCharacter=false,FallbackBaseRadius=100,FallbackRadiusRandomFactor=0.5},Translocate={Offset=-5}},UtilizeHealthLead=false},Flickbot={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false},Fov={Radius=150,Circle={Visible=false,Stroke={Gradient=ColorSequence.new(Color3.fromRGB(255,0,0)),Transparency=0,Thickness=1},Fill={Enabled=false,Gradient=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(255,245,238)),ColorSequenceKeypoint.new(0.5,Color3.fromRGB(255,200,180)),ColorSequenceKeypoint.new(1,Color3.fromRGB(255,140,105))}),Transparency=0.15},Animated={Enabled=false,Speed=90}}},ActivationConditions={NotReloading=true,ScopedIn=false},TargetConditions={Visible=true,Vulnerable=true,NotDeflecting=true,NotShielded=true,WithinFov=true},Shoot=false,ShotDelay=0,Cooldown=250,FlickDuration=100,SpeedRandomness=0,Curveness=0}};end
 
 tbl17.be = function()
 local be = tbl17.cache.be
@@ -19990,7 +20192,7 @@ return bh.c
 end
 end
 do 
-local function fn35() tbl17 .a3();return{Movement={WalkSpeed={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},JumpPower={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=false,Invisible=false}},Flight={Enabled=false,Speed=100,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Sliding={Enabled=false,Speed=10,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},HyperSlide={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Noclip={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},AutoStrafe={Enabled=false,Speed=50,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},LongJump={Enabled=false,Keybind={State=false,Kind="Tap",Bind=nil,ShowInList=true,Invisible=false},Mode="Under Feet",Force=60,UpwardVelocity=20,Behind=8},MovementRecorder={Enabled=false,HideUI=false,HideNotifications=false,OpenDistance=3,RenderDistance=50,LookAlignSpeed=180,AlignSnapDistance=0.2,LookSmoothing=35,Record={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}},Replay={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}}}},NebulaCounter={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Mode="ue counter",Hud=true,KiciaCycleMs=50,KiciaFlyMs=25,KiciaBoost=100000,KiciaBoostMs=600,KiciaFlySpeed=15000,KiciaZigAmp=400,KiciaZigFreq=8,KiciaDepth=6,KiciaRadius=30,VoidSpeed=3000},Character={AntiAim={Enabled=false,Pitch="disabled",CustomPitch=0,Yaw="disabled",CustomYaw=0},Underground={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false}}},Removables={NoFlashbang=false,NoBurnEffect=false,NoAdsVignette=false,NoScopeOverlay=false,NoScopeReticle=false,NoGunTracers=false,NoMuzzleFlash=false,NoHitmarker=false},ThirdPerson={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},ShowReplica=false,RayCheck=false,X=3,Y=2,Z=6},CameraFov={Enabled=false,Value=70},StretchedResolution={Enabled=false,X=13,Y=10},CustomCrosshair={Enabled=false,Style="Lines",Image={Name="",Size=32,Transparency=0},Length=12,Thickness=2,Gap=6,Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}},Rotation={Enabled=false,Angle=0,Speed=90},Spread={Enabled=false,Range={Min=4,Max=16},Speed=3},Top={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Bottom={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Left={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Right={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Text={Enabled=false,Content="",Font="Inconsolata",Size=14,Offset=24,Color=ColorSequence.new(Color3.fromRGB(255,255,255)),Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}}},FollowTarget={Enabled=false,Mode="Crosshair",Speed=20,Damper=1,SnapDistance=5}},AnimationPlayer={Enabled=false,Animation="Cat Girl Bounce",CustomId="",Speed=1,Start=0,End=100},DeviceSpoof={Enabled=false,SpoofType="VR"},PlayerSpoofer={LocalPlayer={Name={Enabled=false,Value="Nosniy"},DisplayName={Enabled=false,Value="Nosniy"},Avatar={Enabled=false,Value="20349956"},Ping={Enabled=false,Value="Low"},Keys={Enabled=false,Value=999},EventCurrency={Enabled=false,Value=9999},Winstreak={Enabled=false,Value=999},Level={Enabled=false,Value=999},CasualWins={Enabled=false,Value=99999},RankedWins={Enabled=false,Value=9999},CasualWinPercent={Enabled=false,Value=100},RankedWinPercent={Enabled=false,Value=100},RankedElo={Enabled=false,Value=3600},LeaderboardRank={Enabled=false,Value=1},FavoriteMap={Enabled=false,Value="Arena"},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false,Value=true},RobloxEmployee={Enabled=false,Value=true},NosniyTeam={Enabled=false}},OtherPlayers={Name={Enabled=false,Value=""},DisplayName={Enabled=false,Value=""},Avatar={Enabled=false,Value=""},Winstreak={Enabled=false,Value=0},Level={Enabled=false,Value=0},CasualWins={Enabled=false,Value=0},RankedWins={Enabled=false,Value=0},CasualWinPercent={Enabled=false,Value=0},RankedWinPercent={Enabled=false,Value=0},RankedElo={Enabled=false,Value=0},LeaderboardRank={Enabled=false,Value=200},FavoriteMap={Enabled=false,Value=""},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false},RobloxEmployee={Enabled=false},NosniyTeam={Enabled=false}}}};end
+local function fn35() tbl17 .a3();return{Texture={Mode="Blurry Texture",AutoApply=false},Movement={WalkSpeed={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},JumpPower={Enabled=false,Speed=2,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=false,Invisible=false}},Flight={Enabled=false,Speed=100,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Sliding={Enabled=false,Speed=10,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},HyperSlide={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},Noclip={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},AutoStrafe={Enabled=false,Speed=50,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false}},LongJump={Enabled=false,Keybind={State=false,Kind="Tap",Bind=nil,ShowInList=true,Invisible=false},Mode="Under Feet",Force=60,UpwardVelocity=20,Behind=8},MovementRecorder={Enabled=false,HideUI=false,HideNotifications=false,OpenDistance=3,RenderDistance=50,LookAlignSpeed=180,AlignSnapDistance=0.2,LookSmoothing=35,Record={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}},Replay={Keybind={State=false,Kind="Toggle",Bind=nil,ShowInList=true,Invisible=false}}}},NebulaCounter={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},Mode="ue counter",Hud=true,KiciaCycleMs=50,KiciaFlyMs=25,KiciaBoost=100000,KiciaBoostMs=600,KiciaFlySpeed=15000,KiciaZigAmp=400,KiciaZigFreq=8,KiciaDepth=6,KiciaRadius=30,VoidSpeed=3000},Character={AntiAim={Enabled=false,Pitch="disabled",CustomPitch=0,Yaw="disabled",CustomYaw=0},Underground={Enabled=false,Keybind={State=false,Kind="Hold",Bind=nil,ShowInList=true,Invisible=false}}},Removables={NoFlashbang=false,NoBurnEffect=false,NoAdsVignette=false,NoScopeOverlay=false,NoScopeReticle=false,NoGunTracers=false,NoMuzzleFlash=false,NoHitmarker=false},ThirdPerson={Enabled=false,Keybind={State=false,Kind="Always",Bind=nil,ShowInList=true,Invisible=false},ShowReplica=false,RayCheck=false,X=3,Y=2,Z=6},CameraFov={Enabled=false,Value=70},StretchedResolution={Enabled=false,X=13,Y=10},CustomCrosshair={Enabled=false,Style="Lines",Image={Name="",Size=32,Transparency=0},Length=12,Thickness=2,Gap=6,Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}},Rotation={Enabled=false,Angle=0,Speed=90},Spread={Enabled=false,Range={Min=4,Max=16},Speed=3},Top={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Bottom={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Left={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Right={Enabled=true,Color=ColorSequence.new(Color3.fromRGB(255,255,255))},Text={Enabled=false,Content="",Font="Inconsolata",Size=14,Offset=24,Color=ColorSequence.new(Color3.fromRGB(255,255,255)),Outline={Enabled=false,Color=Color3.fromRGB(0,0,0),Thickness=1},Animation={Enabled=false,Kind="Shimmer",Speed=1,Shimmer={Color=Color3.fromRGB(40,40,40)},Perimeter={Color=ColorSequence.new(Color3.fromRGB(255,0,0),Color3.fromRGB(0,0,255))},PingPong={BackgroundColor=Color3.fromRGB(0,0,0),MainColor=Color3.fromRGB(255,255,255),Rotation=0}}},FollowTarget={Enabled=false,Mode="Crosshair",Speed=20,Damper=1,SnapDistance=5}},AnimationPlayer={Enabled=false,Animation="Cat Girl Bounce",CustomId="",Speed=1,Start=0,End=100},DeviceSpoof={Enabled=false,SpoofType="VR"},PlayerSpoofer={LocalPlayer={Name={Enabled=false,Value="Nosniy"},DisplayName={Enabled=false,Value="Nosniy"},Avatar={Enabled=false,Value="20349956"},Ping={Enabled=false,Value="Low"},Keys={Enabled=false,Value=999},EventCurrency={Enabled=false,Value=9999},Winstreak={Enabled=false,Value=999},Level={Enabled=false,Value=999},CasualWins={Enabled=false,Value=99999},RankedWins={Enabled=false,Value=9999},CasualWinPercent={Enabled=false,Value=100},RankedWinPercent={Enabled=false,Value=100},RankedElo={Enabled=false,Value=3600},LeaderboardRank={Enabled=false,Value=1},FavoriteMap={Enabled=false,Value="Arena"},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false,Value=true},RobloxEmployee={Enabled=false,Value=true},NosniyTeam={Enabled=false}},OtherPlayers={Name={Enabled=false,Value=""},DisplayName={Enabled=false,Value=""},Avatar={Enabled=false,Value=""},Winstreak={Enabled=false,Value=0},Level={Enabled=false,Value=0},CasualWins={Enabled=false,Value=0},RankedWins={Enabled=false,Value=0},CasualWinPercent={Enabled=false,Value=0},RankedWinPercent={Enabled=false,Value=0},RankedElo={Enabled=false,Value=0},LeaderboardRank={Enabled=false,Value=200},FavoriteMap={Enabled=false,Value=""},NametagStatus={Enabled=false,Value="Prime"},Influencer={Enabled=false},RobloxEmployee={Enabled=false},NosniyTeam={Enabled=false}}}};end
 
 tbl17.bi = function()
 local bi = tbl17.cache.bi
@@ -38329,11 +38531,8 @@ if arg._loadedTrove ~= nil then
 return v115.VoidOk
 end
 local v123 = v102(v122, "_fire_hitboxes")
--- The game may expose this field as a Color3 (or another non-table value).
--- FireHitbox only hooks a table, so skip this optional hook instead of
--- passing an invalid value to setmetatable and aborting the entire startup.
-if type(v123) ~= "table" then
-return v115.VoidOk
+if v123 == nil then
+return v115.err("FireHitbox", "field_lookup", "_fire_hitboxes table not found on singleton")
 end
 local FireHitbox = v116.new("cosmetics.FireHitbox")
 arg._loadedTrove = FireHitbox
@@ -40952,11 +41151,6 @@ end
 local equipmentState = v102(equipment, "EquipmentState")
 if equipmentState == nil then
 return v115.err("InvertedState", "prototype_lookup", "EquipmentState not found")
-end
--- EquipmentState can be exposed as a Color3 by some game builds.
--- Only table-backed states can be hooked with setmetatable.
-if type(equipmentState) ~= "table" then
-return v115.VoidOk
 end
 local v119 = getmetatable(equipmentState)
 if v119 == nil then
@@ -54348,9 +54542,11 @@ if target ~= nil and (targetState == nil or not targetState.Alive or target.IsEn
 arg:_Reset()
 target = nil
 end
+local autoFiring = data.MobileShootButton and silentAim.AutoFire and flag19 ~= nil and arg._active and not v128(flag19, silentAim.AutoFireActivationConditions) and target ~= nil and arg._currentHitbox ~= nil and not __kiciaRagebotAttacking
 if silentAim.AutoFire and flag19 ~= nil and arg._active and not v128(flag19, silentAim.AutoFireActivationConditions) and target ~= nil and arg._currentHitbox ~= nil and not __kiciaRagebotAttacking then
 inner.FighterState:Input("StartShooting")
 end
+K.MobileShootIndicator.Shared:SetSource("SilentAim", autoFiring, flag19)
 arg:_UpdateRender(arg2, flag19, silentAim)
 end
 
@@ -55468,11 +55664,17 @@ _targetHitboxes = data.Triggerbot.TargetHitboxes[v119.DefaultProfile.Class],
 _active = false,
 _reactionElapsed = nil,
 _releaseRemaining = 0,
+_mobileShootIndicator = K.MobileShootIndicator.Shared,
 }, index2)
 
 obj._trove:Add(v116:ObserveEnabledKeybind({ "Triggerbot" }, function(active)
 obj._active = active
+if not active then obj._mobileShootIndicator:SetSource("Triggerbot", false) end
 end))
+
+triggerbot:Connect(v115:GetPropertyChangedSignal({ "MobileShootButton" }), function(enabled)
+if not enabled then obj._mobileShootIndicator:SetActive(false) end
+end)
 
 local function fn36(...) end
 local v124 = nil
@@ -55485,6 +55687,7 @@ fn37()
 end))
 
 triggerbot:Connect(arg.ContextRemoved, function()
+obj:ResetFiringState()
 obj._includedHitboxes = v119.DefaultProfile.HitboxSet
 end)
 
@@ -55502,6 +55705,7 @@ end
 index2.ResetFiringState = function(arg)
 arg._reactionElapsed = nil
 arg._releaseRemaining = 0
+if arg._mobileShootIndicator then arg._mobileShootIndicator:SetSource("Triggerbot", false) end
 end
 
 index2._CheckCrosshair = function(arg, arg2, arg3)
@@ -55557,6 +55761,11 @@ if equipped == nil or equipped.__type ~= "Gun" or v120(equipped, triggerbot.Acti
 arg:ResetFiringState()
 return
 end
+if data.MobileShootButton then
+arg._mobileShootIndicator:TrackWeapon(equipped)
+else
+arg._mobileShootIndicator:SetSource("Triggerbot", false)
+end
 local v124 = arg:_CheckCrosshair(equipped, triggerbot)
 if __kiciaRagebotAttacking then
 arg:ResetFiringState()
@@ -55579,6 +55788,7 @@ end
 if v124 and arg._reactionElapsed ~= nil and arg._reactionElapsed >= triggerbot.ReactionTime then
 arg._releaseRemaining = triggerbot.ReleaseTime
 inner.FighterState:Input("StartShooting")
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", true, equipped) end
 return
 end
 
@@ -55586,6 +55796,9 @@ arg._releaseRemaining = math.max(0, arg._releaseRemaining - arg2)
 
 if arg._releaseRemaining > v86[186] then
 inner.FighterState:Input("StartShooting")
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", true, equipped) end
+else
+if data.MobileShootButton then arg._mobileShootIndicator:SetSource("Triggerbot", false, equipped) end
 end
 end
 
@@ -59777,7 +59990,7 @@ return hl.c
 end
 end
 do 
-local function fn35() tbl17 .aE();return function(l)l:AddSection({Title="Anti Katana",Side="left"}):AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});end;end
+local function fn35() tbl17 .aE();return function(l)local section=l:AddSection({Title="Anti Katana",Side="left"});section:AddToggle({Label="Enabled",Config={"AntiKatana","Enabled"}});local mobileSection=l:AddSection({Title="Mobile Anti Visual For Auto Shoot",Side="left"});mobileSection:AddToggle({Label="Enabled",Tooltip="Turn the native mobile shoot button blue while auto-shoot features fire (excluding Ragebot).",Config={"MobileShootButton"}});end;end
 
 tbl17.hO = function()
 local ho = tbl17.cache.hO
@@ -60088,7 +60301,7 @@ return h3.c
 end
 end
 do 
-local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P= tbl17 .dX(), tbl17 .h2(), tbl17 .h3(), tbl17 .a7();return function(l,a,e,c,E)local p,T,t,x=e.Options,e.Labels,E.Options,E.Labels;l:AddMultiDropdown({Label="Target Filters",Options=N(p),Default=I(P(p)),Labels=T,Config={a,"TargetConditions"}});E=l:AddGroup({Source=l:AddDropdown({Label="Aim Point",Options={"Center","Surface"},Labels={Surface="Closest Point"},Config={a,"HitboxPoint","Type"}}),Option="Surface"});E:AddSlider({Label="Surface Reduction (%)",Min=0,Max=100,Step=0.01,Config={a,"HitboxPoint","Surface","SizeReductionPercentage"}});E:AddToggle({Label="Preserve Depth",Config={a,"HitboxPoint","Surface","PreserveDepth"}});p=l:AddGroup({Source=l:AddDropdown({Label="Target Part",Options={"ClosestToCrosshair","Random"},Labels={ClosestToCrosshair="Closest to Crosshair",Random="Random"},Config={a,"HitboxSelection","Type"}}),Option="Random"});for I in t,nil,nil do p:AddSlider({Label=(I=="Head" and "Headshot Chance (%)" or (x[I]or I)),Min=0,Max=100,Step=1,Config={a,"HitboxSelection","Random",I}});end;return W(l,a,c);end;end
+local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P= tbl17 .dX(), tbl17 .h2(), tbl17 .h3(), tbl17 .a7();return function(l,a,e,c,E)local p,T,t,x=e.Options,e.Labels,E.Options,E.Labels;l:AddMultiDropdown({Label="Target Filters",Options=N(p),Default=I(P(p)),Labels=T,Config={a,"TargetConditions"}});E=l:AddGroup({Source=l:AddDropdown({Label="Aim Point",Options={"Center","Surface"},Labels={Surface="Closest Point"},Config={a,"HitboxPoint","Type"}}),Option="Surface"});E:AddSlider({Label="Surface Reduction (%)",Min=0,Max=100,Step=0.01,Config={a,"HitboxPoint","Surface","SizeReductionPercentage"}});E:AddToggle({Label="Preserve Depth",Config={a,"HitboxPoint","Surface","PreserveDepth"}});p=l:AddGroup({Source=l:AddDropdown({Label="Hitbox Selection",Options={"ClosestToCrosshair","Random"},Labels={ClosestToCrosshair="Closest to Crosshair",Random="Weighted Random"},Config={a,"HitboxSelection","Type"}}),Option="Random"});for I in t,nil,nil do p:AddSlider({Label=x[I]or I,Min=0,Max=100,Step=1,Config={a,"HitboxSelection","Random",I}});end;return W(l,a,c);end;end
 
 tbl17.h4 = function()
 local h4 = tbl17.cache.h4
@@ -60277,7 +60490,7 @@ return ii.c
 end
 end
 do 
-local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883",Counter="rbxassetid://119940124367564"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon=S.Counter,Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);local textureTab=B:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Remove selected map textures and effects."});local textureSection=textureTab:AddSection({Title="Remove Texture",Side="left"});local textureChoices={"Map Texture"};local textureIds={ ["Map Texture"]={"7658055825"} };local textureSelection="Map Texture";local textureConnection=nil;local function getTextureState()local ok,state=pcall(function()return shared end);if ok and type(state)=="table"then return state end;return nil end;local function applyTextureObject(obj)local function clear(property)local success,value=pcall(function()return obj[property]end);if not success or type(value)~="string"then return end;local id=string.match(value,"%d+");local ids=textureIds[textureSelection]or{};if id then for _,targetId in ipairs(ids)do if id==targetId then pcall(function()obj[property]=""end);break end end end end;if obj:IsA("Sound")then clear("SoundId")elseif obj:IsA("ImageLabel")or obj:IsA("ImageButton")then clear("Image")elseif obj:IsA("Decal")or obj:IsA("Texture")then clear("Texture")elseif obj:IsA("MeshPart")then clear("TextureID")end end;local function applyTextureNow()for _,descendant in ipairs(game:GetDescendants())do task.spawn(applyTextureObject,descendant)end end;local function enableTextureAuto()applyTextureNow();if textureConnection then textureConnection:Disconnect();textureConnection=nil end;textureConnection=game.DescendantAdded:Connect(function(obj)task.defer(applyTextureObject,obj)end)end;local textureDropdown=textureSection:AddDropdown({Label="Remove Texture",Options=textureChoices,Default="Map Texture",OnChanged=function(value)if type(value)=="string"and textureIds[value]then textureSelection=value;local state=getTextureState();if state then state.__KiciaTextureSelection=value end end end});local textureAutoState=getTextureState();if textureAutoState and type(textureAutoState.__KiciaTextureSelection)=="string"and textureIds[textureAutoState.__KiciaTextureSelection]then textureSelection=textureAutoState.__KiciaTextureSelection;textureDropdown:Set(textureSelection,true)end;textureSection:AddButton({Label="Apply now",OnClick=function()applyTextureNow()end});textureSection:AddButton({Label="Auto apply on execute",OnClick=function()local state=getTextureState();if not state then return end;state.__KiciaTextureAutoApply=not(state.__KiciaTextureAutoApply==true);state.__KiciaTextureSelection=textureSelection;if state.__KiciaTextureAutoApply then enableTextureAuto()elseif textureConnection then textureConnection:Disconnect();textureConnection=nil end end});if textureAutoState and textureAutoState.__KiciaTextureAutoApply==true then enableTextureAuto()end;end;end
+local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://102406260498848",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
 
 tbl17.ij = function()
 local ij = tbl17.cache.ij
@@ -61487,7 +61700,669 @@ return iz.c
 end
 end
 do 
-local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
+local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://137489168417211",Description="Choose a texture mode."})
+local textureGrid=textureTab:Grid({Columns=2})
+local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
+local texturePackConnection=nil
+local blurryTexturePropertyConnections={}
+local minecraftAutoConnection=nil
+local applyMinecraftPackPass
+local setMinecraftAutoApply
+local autoApplyOnExecute=false
+
+local function applyRemoveTexture(obj)
+    if not obj then return end
+    local function replace(property)
+        local success,value=pcall(function() return obj[property] end)
+        if not success or type(value)~="string" then return end
+        local id=string.match(value,"%d+")
+        if id=="7658055825" then
+            pcall(function() obj[property]="" end)
+        end
+    end
+    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        replace("Image")
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        replace("Texture")
+    elseif obj:IsA("MeshPart") then
+        replace("TextureID")
+    end
+end
+
+local function runRemoveTexture()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
+
+    -- Connect first so textures streamed in while the initial scan is running
+    -- are not missed. Remove Texture also stays active for later streamed assets.
+    texturePackConnection=game.DescendantAdded:Connect(function(obj)
+        task.defer(applyRemoveTexture, obj)
+    end)
+
+    for _,descendant in ipairs(game:GetDescendants()) do
+        applyRemoveTexture(descendant)
+    end
+    print("[Kicia] Remove texture applied.")
+end
+
+local BLURRY_TEXTURE_URL = "https://raw.githubusercontent.com/shammanpok3-cmyk/Rivals-textures-png/refs/heads/main/7658055825.png"
+local BLURRY_TEXTURE_ASSET = nil
+local BLURRY_TEXTURE_FILE = "kiciarebuild/rivals/blurry_texture_7658055825.png"
+
+local function getBlurryTextureAsset()
+    if BLURRY_TEXTURE_ASSET then
+        return BLURRY_TEXTURE_ASSET
+    end
+
+    -- Roblox content properties need an executor custom-asset URI, not a raw
+    -- HTTP URL. Download and register the PNG before changing any instances.
+    local write = K.fn("writefile")
+    local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
+    local isFile = K.fn("isfile")
+    if not write or not getAsset then
+        warn("[Kicia] Blurry Texture unavailable: writefile/getcustomasset is missing.")
+        return nil
+    end
+
+    local exists = false
+    if isFile then
+        local ok, result = pcall(isFile, BLURRY_TEXTURE_FILE)
+        exists = ok and result == true
+    end
+
+    if not exists then
+        local ok, data = pcall(function()
+            return game:HttpGet(BLURRY_TEXTURE_URL)
+        end)
+        if not ok or type(data) ~= "string" or #data == 0 then
+            warn("[Kicia] Blurry Texture download failed; original texture was left unchanged.")
+            return nil
+        end
+        local wrote = pcall(write, BLURRY_TEXTURE_FILE, data)
+        if not wrote then
+            warn("[Kicia] Blurry Texture could not be cached; original texture was left unchanged.")
+            return nil
+        end
+    end
+
+    local ok, asset = pcall(getAsset, BLURRY_TEXTURE_FILE)
+    if not ok or type(asset) ~= "string" or asset == "" then
+        warn("[Kicia] Blurry Texture asset registration failed; original texture was left unchanged.")
+        return nil
+    end
+
+    BLURRY_TEXTURE_ASSET = asset
+    return asset
+end
+
+local function applyBlurryTexture(obj)
+    if not obj then return end
+    local function replace(property)
+        local ok, value = pcall(function() return obj[property] end)
+        if not ok or type(value) ~= "string" then return end
+        if string.match(value, "%d+") == "7658055825" then
+            local asset = getBlurryTextureAsset()
+            if asset then
+                pcall(function() obj[property] = asset end)
+            end
+        end
+    end
+
+    if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        replace("Image")
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        replace("Texture")
+    elseif obj:IsA("MeshPart") then
+        replace("TextureID")
+    end
+end
+
+local function disconnectBlurryTextureProperties()
+    for _, connection in ipairs(blurryTexturePropertyConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(blurryTexturePropertyConnections)
+end
+
+local function runBlurryTexture()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection = nil
+    end
+    disconnectBlurryTextureProperties()
+
+    local watched = setmetatable({}, {__mode = "k"})
+    local function watchObject(obj)
+        if not obj or watched[obj] then return end
+        watched[obj] = true
+        applyBlurryTexture(obj)
+
+        local properties
+        if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            properties = {"Image"}
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            properties = {"Texture"}
+        elseif obj:IsA("MeshPart") then
+            properties = {"TextureID"}
+        end
+
+        if properties then
+            for _, property in ipairs(properties) do
+                local ok, signal = pcall(function()
+                    return obj:GetPropertyChangedSignal(property)
+                end)
+                if ok and signal then
+                    table.insert(blurryTexturePropertyConnections, signal:Connect(function()
+                        applyBlurryTexture(obj)
+                    end))
+                end
+            end
+        end
+    end
+
+    texturePackConnection = game.DescendantAdded:Connect(function(obj)
+        task.defer(watchObject, obj)
+    end)
+
+    for _, descendant in ipairs(game:GetDescendants()) do
+        watchObject(descendant)
+    end
+    print("[Kicia] Blurry Texture applied.")
+end
+
+local function runFortniteTexturePack()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
+
+    local function getAsset(url: string): string
+        local success, result = pcall(function()
+            if writefile and isfile and getcustomasset then
+                local fileName = "mc_" .. tostring(#url % 100000) .. ".asset"
+
+                -- Use a cached custom asset when it already exists. Avoid
+                -- synchronous downloads during the first weapon-selection event.
+                if isfile(fileName) then
+                    local asset = getcustomasset(fileName)
+                    if asset and asset ~= "" then
+                        return asset
+                    end
+                end
+            end
+
+            return url
+        end)
+
+        return (success and result) or url
+    end
+
+    local Rules = {
+        -- ====================== TEXTURA DEL MAPA / ARENA ======================
+        {ids = {7658055825}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(10).png?raw=true"},
+
+        -- ====================== SONIDOS ======================
+        {ids = {17138490999}, url = "https://raw.githubusercontent.com/66buncer/ASMR-FPS-Redux/main/healnew.wav"},
+        {ids = {103035811146294}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-mouse-button-click-(battle-royale)-made-with-Voicemod%20(mp3cut.net)%20(1).mp3"},
+        {ids = {16810041280}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/01-04.%20Fresh%20(mp3cut.net).mp3"},
+        {ids = {16810321565}, url = "https://github.com/ThatLOn/FN/raw/05f9a2b0154c25e060428dc2756f248b794661fc/03-02%20(mp3cut.net).mp3"},
+        {ids = {16770456156, 16492958314}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Launchpad%20(mp3cut.net).mp3"},
+        {ids = {16537337310, 16537449730}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Bodyshot%20Sound%20Effect%20(mp3cut.net)%20(2).mp3"},
+        {ids = {17826470563}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/ar-epic-shot-1.mp3"},
+        {ids = {15109829804}, url = "https://s88.123apps.io/acutter/d/s88axVX5bbmjDGx_mp3_a23MV0XT.mp3"},
+        {ids = {18221725850, 18239670056, 18221726246}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20%20Festive%20Lobby%20Music%20(C1S7%20Battle%20Pass).mp3"},
+        {ids = {18239670367}, url = "https://www.myinstants.com/media/sounds/radio_beep.mp3"},
+        {ids = {17026600996}, url = "https://www.myinstants.com/media/sounds/shtorm_eyeincoming.mp3"},
+        {ids = {16530229616}, url = "https://www.myinstants.com/media/sounds/henchman_dbno_enter_010.mp3"},
+        {ids = {16530229541}, url = "https://www.myinstants.com/media/sounds/fortnite-knocked-sound.mp3"},
+        {ids = {16530229695}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-rpg%20(mp3cut.net).mp3"},
+        {ids = {99115398611290}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-alert-ping-made-with-Voicemod.mp3"},
+        {ids = {8483887957}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Peter%20Griffin%20-%20Plays%20Fortnite%20-%202022%20(mp3cut.net).mp3"},
+        {ids = {6384899588}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/audio%20(1)%20(mp3cut.net).mp3"},
+        {ids = {70643163489676}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-potion-fortnite-battle-royale-gaming-sound-effect-hd-sound-effects.mp3"},
+        {ids = {91547731028928}, url = "https://www.myinstants.com/media/sounds/pump-shotgun-fortnite.mp3"},
+        {ids = {138975587469438}, url = "https://www.myinstants.com/media/sounds/chest_open.mp3"},
+        {ids = {17697682466, 17733314783}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/audio%20(1)%20(mp3cut.net).mp3"},
+        {ids = {177266782}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-mouse-button-click-(battle-royale)-made-with-Voicemod%20(mp3cut.net)%20(1).mp3"},
+        {ids = {18525513345}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/matchmaking.mp3"},
+        {ids = {13110130082}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Bodyshot%20Sound%20Effect%20(mp3cut.net)%20(2).mp3"},
+        {ids = {17467242617}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-break-sound.mp3"},
+        {ids = {14812965418}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fire-sound-effect-no-copyright-made-with-Voicemod.mp3"},
+        {ids = {14812827622}, url = "https://www.myinstants.com/media/sounds/fortnite-shield-break-sound.mp3"},
+        {ids = {13455969017}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-rpg%20(mp3cut.net).mp3"},
+        {ids = {16812389263}, url = "https://www.myinstants.com/media/sounds/3-fortnite-knocked.mp3"},
+        {ids = {114274252176516}, url = "https://s89.123apps.io/acutter/d/s89aqqOQS1Fqx7e_mp3_aiAmlIYS.mp3"},
+        {ids = {17259538274}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-prop-hunt-ping-made-with-Voicemod%20(mp3cut.net).mp3"},
+        {ids = {17769583566}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20-%20Gold%20Coin%20(Item%20%20Currency%20)%20All%20Sounds%20(mp3cut.net).mp3"},
+        {ids = {18221897857}, url = "https://www.myinstants.com/media/sounds/chest_open.mp3"},
+        {ids = {106551800007995}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/All%20Boom%20Bow%20Shot%20Sounds%20(Fortnite)%20-%20Sound%20Effect%20for%20editing%20(mp3cut.net)%20(1).mp3"},
+        {ids = {114467311328776}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/fortnite-slow%20(mp3cut.net).mp3"},
+        {ids = {13160401062}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Pickaxe%20Attack%20(mp3cut.net).mp3"},
+        {ids = {85163949920258}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Launch%20Pad%20UI%20Select%20(Fortnite%20Sound)%20-%20Sound%20Effect%20for%20editing.mp3"},
+        {ids = {17835965985}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Voicy_Fortnite%20_%20Season%201%20Launchpad%20(mp3cut.net).mp3"},
+        {ids = {13087362838}, url = "https://www.myinstants.com/media/sounds/ar-epic-shot-1.mp3"},
+        {ids = {18764343961}, url = "https://www.myinstants.com/media/sounds/ar-epic-shot-1.mp3"},
+        {ids = {17016581922}, url = "https://www.myinstants.com/media/sounds/rift-fortnite-enter.mp3"},
+        {ids = {17813065011, 17813065464, 12099785239}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/The%20Ambiance%20of%20FORTNITE%20Season%201%20(mp3cut.net).mp3"},
+        {ids = {120824068504773}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Coral%20Corus%205%20Mins%20(mp3cut.net).mp3"},
+        {ids = {114306049661290}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/Fortnite%20Coral%20Corus%205%20Mins%20(mp3cut.net)%20(1).mp3"},
+        {ids = {137835445333923, 71082815960227, 111635700014206, 102452124576950}, url = "https://github.com/ThatLOn/FN/raw/refs/heads/main/ALL%20OG%20FORTNITE%20GUN%20SOUNDS%20(NOSTALGIA%20WARNING)%20(mp3cut.net)%20(1).mp3"},
+
+        -- ====================== UI Y TEXTURAS ======================
+        {ids = {13220167337}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(4).png?raw=true"},
+        {ids = {13188242420}, url = "https://github.com/ThatLOn/FN/blob/main/redjuice.png?raw=true"},
+        {ids = {13220167472}, url = "https://github.com/ThatLOn/FN/blob/main/bluejuice.png?raw=true"},
+        {ids = {13188153054}, url = "https://github.com/ThatLOn/FN/blob/main/greenjuice.png?raw=true"},
+        {ids = {13188242287}, url = "https://github.com/ThatLOn/FN/blob/main/goldjuice.png?raw=true"},
+        {ids = {17803962335}, url = "https://github.com/ThatLOn/FN/blob/main/dd613583-82ed-4797-b541-a86a74cb12f3.png?raw=true"},
+        {ids = {81461991645938}, url = "https://github.com/ThatLOn/FN/blob/main/lvl.png?raw=true"},
+        {ids = {99135525400251}, url = "https://github.com/ThatLOn/FN/blob/main/lvl.png?raw=true"},
+        {ids = {133793956251748}, url = "https://github.com/ThatLOn/FN/blob/main/arch%20(1).png?raw=true"},
+        {ids = {116941545385923}, url = "https://github.com/ThatLOn/FN/blob/main/nemisis.png?raw=true"},
+        {ids = {8276600102}, url = "https://github.com/ThatLOn/FN/blob/main/heart_hp%20(1).png?raw=true"},
+        {ids = {126928245743331}, url = "https://github.com/ThatLOn/FN/blob/main/heart_hp%20(2).png?raw=true"},
+
+        -- Botones de Salir / Cerrar (Iconos de Fortnite)
+        {ids = {17838290166, 17619444538, 108220438104376}, url = "https://fortnite.gg/img/items/17365/icon.png?1"},
+
+        {ids = {17838317115}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_plus.png"},
+        {ids = {17562685319}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_back_arrow.png"},
+        {ids = {113844621753627}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_next_arrow.png"},
+        {ids = {17229230506}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_lock.png"},
+        {ids = {18175187129, 17495953455}, url = "https://github.com/ThatLOn/FN/blob/main/icon_key%20(1).png?raw=true"},
+        {ids = {14641612286, 17619445191}, url = "https://github.com/ThatLOn/FN/blob/main/Images_cog_icon_17619445191.png?raw=true"},
+        {ids = {17175095665}, url = "https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_trophy.png"},
+        {ids = {16802957270}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(7).png?raw=true"},
+        {ids = {133917828562858, 121503061771505}, url = "https://github.com/ThatLOn/FN/blob/main/New%20Project%20(6).png?raw=true"},
+        {ids = {108088064658436}, url = "https://github.com/ThatLOn/FN/blob/main/c699a9da-c3a4-41e3-8d30-4e37cb57e370.png?raw=true"},
+
+        -- Skybox (Cielo de Fortnite)
+        {ids = {2108482005, 14147881792, 135908632589654, 84214501374682, 10196550937, 12261809766}, url = "https://github.com/ThatLOn/FN/blob/main/1nkBACK.png?raw=true"},
+        {ids = {2108545280, 10196550667, 14147882149, 103020541883227, 89972436184102, 12261813110}, url = "https://github.com/ThatLOn/FN/blob/main/1nkDOWN.png?raw=true"},
+        {ids = {14147883091, 2108482395, 10196550128}, url = "https://github.com/ThatLOn/FN/blob/main/1nkRIGHT.png?raw=true"},
+        {ids = {14147882405, 2108482542, 10196549902}, url = "https://github.com/ThatLOn/FN/blob/main/1nkLEFT.png?raw=true"},
+        {ids = {14147881297, 72960281658487, 92138082970751, 2108482676, 10196567794, 12261813678}, url = "https://github.com/ThatLOn/FN/blob/main/1nkUP.png?raw=true"},
+        {ids = {14147882761, 10196550367, 2108482231}, url = "https://github.com/ThatLOn/FN/blob/main/1nkFRONT.png?raw=true"},
+
+        -- Rangos y Armas en Iconos
+        {ids = {106623367501544, 131795064007344, 73543520622815}, url = "https://github.com/ThatLOn/FN/blob/main/bronze.png?raw=true"},
+        {ids = {80716950169934}, url = "https://github.com/ThatLOn/FN/blob/main/silver1.png"},
+        {ids = {136100661820261}, url = "https://github.com/ThatLOn/FN/blob/main/silver2.png?raw=true"},
+        {ids = {107898816876115}, url = "https://github.com/ThatLOn/FN/blob/main/silver3.png?raw=true"},
+        {ids = {134520747948636}, url = "https://github.com/ThatLOn/FN/blob/main/gold1.png?raw=true"},
+        {ids = {114166096331502}, url = "https://github.com/ThatLOn/FN/blob/main/gold2.png?raw=true"},
+        {ids = {90039594400813}, url = "https://github.com/ThatLOn/FN/blob/main/gold3.png?raw=true"},
+        {ids = {133903971285645}, url = "https://github.com/ThatLOn/FN/blob/main/plat.png?raw=true"},
+        {ids = {82834564754747}, url = "https://github.com/ThatLOn/FN/blob/main/arch%20(2).png?raw=true"},
+        {ids = {73345783863790}, url = "https://github.com/ThatLOn/FN/blob/main/plat3.png?raw=true"},
+        {ids = {113997689031026}, url = "https://github.com/ThatLOn/FN/blob/main/diamodn1.png?raw=true"},
+        {ids = {88059506918419}, url = "https://github.com/ThatLOn/FN/blob/main/diamond2.png?raw=true"},
+        {ids = {112183171942172}, url = "https://github.com/ThatLOn/FN/blob/main/diamond3.png?raw=true"},
+        {ids = {104871954739030}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(1).png?raw=true"},
+        {ids = {109012386782238}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(2).png?raw=true"},
+        {ids = {127982903682334}, url = "https://github.com/ThatLOn/FN/blob/main/onyx1%20(3).png?raw=true"},
+        {ids = {17175092502, 17094014569}, url = "https://github.com/ThatLOn/FN/blob/main/streakicon.png?raw=true"},
+        {ids = {13854780213}, url = "https://github.com/ThatLOn/FN/blob/main/dd613583-82ed-4797-b541-a86a74cb12f3.png?raw=true"},
+        {ids = {132616246574913}, url = "https://github.com/ThatLOn/FN/blob/main/stormtexture.png?raw=true"},
+        {ids = {17160800983}, url = "https://github.com/ThatLOn/FN/blob/main/Images_knife_17160800983.png?raw=true"},
+        {ids = {18770192853}, url = "https://github.com/ThatLOn/FN/blob/main/Images_aug%20_2__18770192853.png?raw=true"},
+        {ids = {119066463640901}, url = "https://github.com/ThatLOn/FN/blob/main/Images_dynamite_119066463640901.png?raw=true"},
+        {ids = {18770192507}, url = "https://github.com/ThatLOn/FN/blob/main/Images_sheriff%20_2__18770192507.png?raw=true"},
+        {ids = {14580701813}, url = "https://github.com/ThatLOn/FN/blob/main/Images_target_icon3_14580701813.png?raw=true"},
+        {ids = {17860673529}, url = "https://github.com/ThatLOn/FN/blob/main/Images_key_render2_17860400428.png?raw=true"},
+        {ids = {17160682738}, url = "https://github.com/ThatLOn/FN/blob/main/Images_assault_rifle_13197584241.png?raw=true"}
+    }
+
+    local IdMap: {[string]: string} = {}
+
+    for _, rule in ipairs(Rules) do
+        local asset = getAsset(rule.url)
+        for _, id in ipairs(rule.ids) do
+            IdMap[tostring(id)] = asset
+        end
+    end
+
+    local function apply(obj: Instance)
+        if not obj then return end
+        local function replace(property: string)
+            local success, value = pcall(function() return obj[property] end)
+            if not success or type(value) ~= "string" then return end
+            local id = string.match(value, "%d+")
+            if id and IdMap[id] then
+                pcall(function() obj[property] = IdMap[id] end)
+            end
+        end
+        if obj:IsA("Sound") then
+            replace("SoundId")
+        elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            replace("Image")
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            replace("Texture")
+        elseif obj:IsA("MeshPart") then
+            replace("TextureID")
+        end
+    end
+
+    for _, descendant in ipairs(game:GetDescendants()) do
+        task.spawn(apply, descendant)
+    end
+    texturePackConnection=game.DescendantAdded:Connect(function(obj)
+        task.defer(apply, obj)
+    end)
+    print("Script de FortnitePackV1.2Night listo y adaptado con éxito.")
+end
+
+local function applyTextureMode(value, delayed)
+    disconnectBlurryTextureProperties()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
+    if minecraftAutoConnection then
+        minecraftAutoConnection:Disconnect()
+        minecraftAutoConnection=nil
+    end
+    if value=="Remove texture" then
+        runRemoveTexture()
+    elseif value=="Blurry Texture" then
+        runBlurryTexture()
+    elseif value=="Fortnite Texture Pack" then
+        task.spawn(runFortniteTexturePack)
+    elseif value=="Minecraft Texture Pack" then
+        task.spawn(function()
+            if applyMinecraftPackPass then
+                local count=applyMinecraftPackPass()
+                print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
+                if setMinecraftAutoApply then setMinecraftAutoApply(true) end
+            end
+        end)
+    end
+end
+
+local textureModeDropdown=textureSection:AddDropdown({
+    Label="Texture mode",
+    Options={"Remove texture","Blurry Texture","Minecraft Texture Pack","Fortnite Texture Pack"},
+    Default="Blurry Texture",
+    Config={"Texture","Mode"},
+    OnChanged=function(value)
+        applyTextureMode(value, false)
+    end
+})
+
+-- Do not apply a mode on startup. Auto Apply waits for asset 7658055825 below.
+
+textureSection:AddButton({
+    Label="Apply now",
+    OnClick=function()
+        applyTextureMode(textureModeDropdown.Value, false)
+    end
+})
+
+local startTextureAutoApplyWatch
+local textureAutoApplyConnections = {}
+local function stopTextureAutoApplyWatch()
+    for _, connection in ipairs(textureAutoApplyConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(textureAutoApplyConnections)
+end
+
+local autoApplyToggle=textureSection:AddToggle({
+    Label="Auto apply on execute",
+    Config={"Texture","AutoApply"},
+    OnChanged=function(value)
+        autoApplyOnExecute=value==true
+        if autoApplyOnExecute and startTextureAutoApplyWatch then
+            task.spawn(startTextureAutoApplyWatch)
+        elseif not autoApplyOnExecute then
+            stopTextureAutoApplyWatch()
+        end
+    end
+})
+
+local function hasRemoveTextureAssetId(obj)
+    if not obj then return false end
+
+    local properties = nil
+    if obj:IsA("Decal") or obj:IsA("Texture") then
+        properties = {"Texture"}
+    elseif obj:IsA("MeshPart") then
+        properties = {"TextureID"}
+    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        properties = {"Image"}
+    end
+
+    if not properties then return false end
+    for _, property in ipairs(properties) do
+        local ok, value = pcall(function() return obj[property] end)
+        if ok and type(value) == "string" and string.match(value, "%d+") == "7658055825" then
+            return true
+        end
+    end
+    return false
+end
+
+startTextureAutoApplyWatch = function()
+    stopTextureAutoApplyWatch()
+    if not autoApplyOnExecute or K.destroyed then return end
+
+    local triggered = false
+    local watchedObjects = setmetatable({}, {__mode = "k"})
+
+    local function triggerIfReady(obj)
+        if triggered or not autoApplyOnExecute or K.destroyed then return end
+        if hasRemoveTextureAssetId(obj) then
+            triggered = true
+            stopTextureAutoApplyWatch()
+            task.defer(function()
+                if not K.destroyed and autoApplyOnExecute then
+                    applyTextureMode(textureModeDropdown.Value, true)
+                    print("[Kicia] Auto texture apply triggered by asset 7658055825.")
+                end
+            end)
+        end
+    end
+
+    local function watchObject(obj)
+        if watchedObjects[obj] or not obj then return end
+        watchedObjects[obj] = true
+
+        triggerIfReady(obj)
+        if triggered then return end
+
+        local properties = nil
+        if obj:IsA("Decal") or obj:IsA("Texture") then
+            properties = {"Texture"}
+        elseif obj:IsA("MeshPart") then
+            properties = {"TextureID"}
+        elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            properties = {"Image"}
+        end
+
+        if properties then
+            for _, property in ipairs(properties) do
+                local ok, signal = pcall(function() return obj:GetPropertyChangedSignal(property) end)
+                if ok and signal then
+                    table.insert(textureAutoApplyConnections, signal:Connect(function()
+                        triggerIfReady(obj)
+                    end))
+                end
+            end
+        end
+    end
+
+    -- Listen before scanning to avoid missing the target while the map streams in.
+    table.insert(textureAutoApplyConnections, game.DescendantAdded:Connect(watchObject))
+    for _, obj in ipairs(game:GetDescendants()) do
+        watchObject(obj)
+        if triggered then break end
+    end
+
+    table.insert(K.cleanups, stopTextureAutoApplyWatch)
+end
+
+autoApplyOnExecute=autoApplyToggle.Value==true
+if autoApplyOnExecute then
+    task.spawn(startTextureAutoApplyWatch)
+end
+
+K.onUnload(function()
+    if texturePackConnection then
+        texturePackConnection:Disconnect()
+        texturePackConnection=nil
+    end
+end)
+;
+local function getMinecraftAsset(url)
+    local success,result=pcall(function()
+        if writefile and isfile and getcustomasset then
+            local fileName="mc_"..tostring(#url%100000)..".asset"
+            -- Only use a previously cached custom asset. Falling back to
+            -- the remote URL avoids blocking first-match application on a
+            -- long series of synchronous HTTP downloads.
+            if isfile(fileName) then
+                local asset=getcustomasset(fileName)
+                if asset and asset~="" then return asset end
+            end
+        end
+        return url
+    end)
+    return (success and result) or url
+end
+local minecraftRules={
+    {ids={7658055825},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_3_blue_hollow.png"},
+    {ids={17138490999},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg"},
+    {ids={103035811146294},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/click.ogg"},
+    {ids={16810041280},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/yes1.ogg"},
+    {ids={16810321565},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/villager/no1.ogg"},
+    {ids={16770456156,16492958314},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/enderdragon/wings1.ogg"},
+    {ids={16537337310,16537449730},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/orb.ogg"},
+    {ids={17826470563},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
+    {ids={15109829804},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/headshot_silverfish_kill.ogg"},
+    {ids={18221725850,18239670056,18221726246},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/records/chirp.ogg"},
+    {ids={18239670367},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/zombie/say1.ogg"},
+    {ids={17026600996},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/anvil_land.ogg"},
+    {ids={16530229616},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill1_zombie_hurt.ogg"},
+    {ids={16530229541},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill2_ghast_death.ogg"},
+    {ids={16530229695},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/kill3_wither_death.ogg"},
+    {ids={99115398611290},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
+    {ids={8483887957},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/chicken/say1.ogg"},
+    {ids={6384899588},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/music/menu/menu1.ogg"},
+    {ids={70643163489676},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/anvil_land.ogg"},
+    {ids={91547731028928},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/demote_anvil_break.ogg"},
+    {ids={138975587469438},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg"},
+    {ids={17697682466,17733314783},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/music/menu/menu2.ogg"},
+    {ids={177266782},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/wood_click.ogg"},
+    {ids={18525513345},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/bd.ogg"},
+    {ids={13110130082},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/successful_hit.ogg"},
+    {ids={17467242617},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/enderdragon/growl1.ogg"},
+    {ids={14812965418},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_idle_fire.ogg"},
+    {ids={14812827622},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_ignite.ogg"},
+    {ids={13455969017},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/rpg_explosion.ogg"},
+    {ids={16812389263},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/molotov_extinguish_fizz.ogg"},
+    {ids={114274252176516},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/portal_ambience.ogg"},
+    {ids={17259538274},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/note/pling.ogg"},
+    {ids={17769583566},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/pop.ogg"},
+    {ids={18221897857},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/wither/spawn.ogg"},
+    {ids={106551800007995},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/bow.ogg"},
+    {ids={114467311328776},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/mob/endermen/idle1.ogg"},
+    {ids={13160401062},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/entity/player/attack/strong1.ogg"},
+    {ids={85163949920258},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/jumppad_place_slime.ogg"},
+    {ids={17835965985},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/jumppad_bounce_slime.ogg"},
+    {ids={82715240396507},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_shoot1.ogg"},
+    {ids={112269321366473},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_loading_start.ogg"},
+    {ids={76155503538875},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/crossbow_loading_end.ogg"},
+    {ids={13270206222,13270206087},url="https://66mods-assets.pages.dev/repos/66buncer/Rivals-Pack-Assets/sniper_candidate_enderdragon_hit.ogg"},
+    {ids={13220167337},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_1_grey.png"},
+    {ids={13188242420},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_2_red.png"},
+    {ids={13220167472},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_3_blue.png"},
+    {ids={13188153054},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_4_green.png"},
+    {ids={13188242287},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_5_gold.png"},
+    {ids={17803962335},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/welcome.png"},
+    {ids={81461991645938},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/lvl_eye_new.png"},
+    {ids={99135525400251},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/ender_eye.png"},
+    {ids={133793956251748},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/arch.png"},
+    {ids={116941545385923},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/nem.png"},
+    {ids={8276600102},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/heart_hp.png"},
+    {ids={126928245743331},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/killfeed_headshot_skull.png"},
+    {ids={17838290166,17619444538,108220438104376},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_x.png"},
+    {ids={17838317115},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_plus.png"},
+    {ids={17562685319},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_back_arrow.png"},
+    {ids={113844621753627},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_next_arrow.png"},
+    {ids={17229230506},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_lock.png"},
+    {ids={18175187129,17495953455},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_key.png"},
+    {ids={14641612286,17619445191},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_gear_settings.png"},
+    {ids={17175095665},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/icon_trophy.png"},
+    {ids={16802957270},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/bone.png"},
+    {ids={133917828562858,121503061771505},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/egg.png"},
+    {ids={108088064658436},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/arenamine.png"},
+}
+local minecraftIdMap=nil
+local function buildMinecraftIdMap()
+    if minecraftIdMap then return minecraftIdMap end
+    local map={}
+    for _,rule in ipairs(minecraftRules) do
+        local asset=getMinecraftAsset(rule.url)
+        for _,assetId in ipairs(rule.ids) do map[tostring(assetId)]=asset end
+    end
+    minecraftIdMap=map
+    return map
+end
+local function applyMinecraftPack(obj)
+    if not obj or K.destroyed then return end
+    local idMap=buildMinecraftIdMap()
+    local function replaceAsset(property)
+        local ok,value=pcall(function() return obj[property] end)
+        if not ok or type(value)~="string" then return end
+        local assetId=string.match(value,"%d+")
+        if assetId and idMap[assetId] then
+            pcall(function() obj[property]=idMap[assetId] end)
+        end
+    end
+    if obj:IsA("Sound") then
+        replaceAsset("SoundId")
+    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        replaceAsset("Image")
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        replaceAsset("Texture")
+    elseif obj:IsA("MeshPart") then
+        replaceAsset("TextureID")
+    end
+end
+applyMinecraftPackPass=function()
+    local count=0
+    for _,descendant in ipairs(game:GetDescendants()) do
+        applyMinecraftPack(descendant)
+        count+=1
+    end
+    return count
+end
+setMinecraftAutoApply=function(enabled)
+    getgenv().KiciaMinecraftPackAutoApply=enabled
+    if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
+    if enabled then
+        task.defer(function()
+            if not K.destroyed then
+                local count=applyMinecraftPackPass()
+                print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
+            end
+        end)
+        minecraftAutoConnection=game.DescendantAdded:Connect(function(obj)
+            task.defer(applyMinecraftPack,obj)
+        end)
+        print("[Kicia] Minecraft Texture Pack auto-apply enabled.")
+    else
+        print("[Kicia] Minecraft Texture Pack auto-apply disabled.")
+    end
+end
+K.onUnload(function()
+    disconnectBlurryTextureProperties()
+    if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
+end)
+
+;W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
 
 tbl17.i_ = function()
 local i = tbl17.cache.i_
@@ -61723,8 +62598,208 @@ end
 return je.c
 end
 end
-do 
-local function fn35()local I,W= tbl17 .bG(), tbl17 .aE(); tbl17 .hN();local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer;return function(l)if rawget(_G,"KhForceMobileUi")==true then W.ForceMobileLayout();end;local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload();end});e:Add(t);local I=l.PlayerIdentities;t:SetWatermarkUsername(I:GetPresented(T));e:Connect(I.IdentityChanged,function(W)if W==T then t:SetWatermarkUsername(I:GetPresented(T));end;end);P(l,t);E(l,t);c(l,t);N(l,t);p(l,t);a(l,t);t:AddSettingsTab();t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true);end;end
+do
+local function fn35()
+local I,W= tbl17 .bG(), tbl17 .aE()
+tbl17 .hN()
+local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer
+
+local function buildModelChanger(_, menu)
+    local misc = menu:AddTab({Label="Misc", Description="Extra tools and model replacements."})
+    local modelChanger = misc:AddTab({Label="Model Changer", Description="Replace selected default models and assets."})
+    local primary = modelChanger:AddTab({Label="Primary", Icon="rbxassetid://111035196206285", Description="Primary model replacements."}):Grid({Columns=2})
+    local secondary = modelChanger:AddTab({Label="Secondary", Icon="rbxassetid://92155700308552", Description="Coming soon."}):Grid({Columns=2})
+    local melee = modelChanger:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Coming soon."}):Grid({Columns=2})
+    local utility = modelChanger:AddTab({Label="Utility", Icon="rbxassetid://117069562646150", Description="Coming soon."}):Grid({Columns=2})
+
+    secondary:AddSection({Title="Coming Soon", Side="left"})
+    melee:AddSection({Title="Coming Soon", Side="left"})
+    utility:AddSection({Title="Coming Soon", Side="left"})
+
+    local section = primary:AddSection({Title="Monster Over Default War Horn", Side="left"})
+    local enabled = false
+    local generation = 0
+    local descendantConnection = nil
+    local originals = setmetatable({}, {__mode="k"})
+    local customAssets = {}
+    local cacheFolder = "kiciarebuild/rivals/model_changer"
+    tbl17.w().ensureStorageDirectories(cacheFolder)
+
+    local files = {
+        Body = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj", Path=cacheFolder.."/monster_body.obj"},
+        Logo = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj", Path=cacheFolder.."/monster_logo.obj"},
+        Sound = {Url="https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3", Path=cacheFolder.."/monster_energy.mp3"},
+        Icon = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true", Path=cacheFolder.."/monster_icon.png"},
+    }
+
+    local meshMap = {
+        ["70494501482896"] = "Body",
+        ["70528849669897"] = "Logo",
+    }
+    local animationMap = {
+        ["81951883744250"] = "106136416209642",
+        ["78544849697314"] = "134840101984538",
+        ["108185321380462"] = "116339164768827",
+        ["118241731290742"] = "134433050302557",
+    }
+    local soundIds = { ["73325703605178"]=true, ["94406584083681"]=true }
+    local iconIds = { ["104600246515190"]=true }
+
+    local function assetId(value)
+        if type(value) ~= "string" then return nil end
+        return string.match(value, "%d+")
+    end
+
+    local function getCustomAsset(definition)
+        if customAssets[definition.Path] then return customAssets[definition.Path] end
+        local write = K.fn("writefile")
+        local isFile = K.fn("isfile")
+        local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
+        if not write or not getAsset then
+            warn("[Kicia] Monster Over Default War Horn needs writefile and getcustomasset/getsynasset.")
+            return nil
+        end
+        local exists = false
+        if isFile then
+            local ok, result = pcall(isFile, definition.Path)
+            exists = ok and result == true
+        end
+        if not exists then
+            local ok, data = pcall(function() return game:HttpGet(definition.Url) end)
+            if not ok or type(data) ~= "string" or #data == 0 then
+                warn("[Kicia] Monster asset download failed: " .. definition.Path)
+                return nil
+            end
+            local wrote, writeResult = pcall(write, definition.Path, data)
+            if not wrote or writeResult == false then
+                warn("[Kicia] Could not cache Monster asset: " .. definition.Path)
+                return nil
+            end
+        end
+        local ok, registered = pcall(getAsset, definition.Path)
+        if not ok or type(registered) ~= "string" or registered == "" then
+            warn("[Kicia] Could not register Monster asset: " .. definition.Path)
+            return nil
+        end
+        customAssets[definition.Path] = registered
+        return registered
+    end
+
+    local function rememberAndSet(object, property, replacement)
+        local ok, current = pcall(function() return object[property] end)
+        if not ok or type(current) ~= "string" then return end
+        local saved = originals[object]
+        if not saved then saved = {}; originals[object] = saved end
+        if saved[property] == nil then saved[property] = {Original=current, Applied=replacement} end
+        local state = saved[property]
+        state.Applied = replacement
+        if current ~= replacement then pcall(function() object[property] = replacement end) end
+    end
+
+    local function applyToObject(object)
+        if not enabled or not object then return end
+        if object:IsA("MeshPart") then
+            local ok, value = pcall(function() return object.MeshId end)
+            local kind = ok and meshMap[assetId(value)] or nil
+            if kind and customAssets[files[kind].Path] then
+                rememberAndSet(object, "MeshId", customAssets[files[kind].Path])
+            end
+        elseif object:IsA("SpecialMesh") then
+            local ok, value = pcall(function() return object.MeshId end)
+            local kind = ok and meshMap[assetId(value)] or nil
+            if kind and customAssets[files[kind].Path] then
+                rememberAndSet(object, "MeshId", customAssets[files[kind].Path])
+            end
+        elseif object:IsA("Animation") then
+            local ok, value = pcall(function() return object.AnimationId end)
+            local replacement = ok and animationMap[assetId(value)] or nil
+            if replacement then rememberAndSet(object, "AnimationId", "rbxassetid://"..replacement) end
+        elseif object:IsA("Sound") then
+            local ok, value = pcall(function() return object.SoundId end)
+            if ok and soundIds[assetId(value)] and customAssets[files.Sound.Path] then
+                rememberAndSet(object, "SoundId", customAssets[files.Sound.Path])
+            end
+        elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
+            local ok, value = pcall(function() return object.Image end)
+            if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
+                rememberAndSet(object, "Image", customAssets[files.Icon.Path])
+            end
+        elseif object:IsA("Decal") or object:IsA("Texture") then
+            local ok, value = pcall(function() return object.Texture end)
+            if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
+                rememberAndSet(object, "Texture", customAssets[files.Icon.Path])
+            end
+        end
+    end
+
+    local function restoreReplacements()
+        if descendantConnection then
+            pcall(function() descendantConnection:Disconnect() end)
+            descendantConnection = nil
+        end
+        for object, properties in pairs(originals) do
+            for property, state in pairs(properties) do
+                pcall(function()
+                    if object[property] == state.Applied then object[property] = state.Original end
+                end)
+            end
+        end
+        table.clear(originals)
+    end
+
+    local function enableReplacements()
+        generation += 1
+        local thisGeneration = generation
+        enabled = true
+        task.spawn(function()
+            -- OBJ files are registered through the executor's custom-asset API;
+            -- actual MeshId acceptance depends on the executor/runtime.
+            for _, definition in pairs(files) do
+                if not enabled or generation ~= thisGeneration then return end
+                getCustomAsset(definition)
+            end
+            if not enabled or generation ~= thisGeneration then return end
+            descendantConnection = game.DescendantAdded:Connect(function(object)
+                task.defer(applyToObject, object)
+            end)
+            for _, object in ipairs(game:GetDescendants()) do
+                if not enabled or generation ~= thisGeneration then return end
+                applyToObject(object)
+            end
+            print("[Kicia] Monster Over Default War Horn replacement pass completed.")
+        end)
+    end
+
+    local toggle = section:AddToggle({Label="Enable Monster Over Default War Horn", Config={"MonsterOverDefaultWarHorn","Enabled"}})
+    toggle:OnChanged(function(value)
+        if value == true then
+            if not enabled then enableReplacements() end
+        else
+            enabled = false
+            generation += 1
+            restoreReplacements()
+        end
+    end)
+    K.onUnload(function()
+        enabled = false
+        generation += 1
+        restoreReplacements()
+    end)
+end
+
+return function(l)
+    if getgenv().KhForceMobileUi==true then W.ForceMobileLayout() end
+    local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload() end})
+    e:Add(t)
+    local I=l.PlayerIdentities
+    t:SetWatermarkUsername(I:GetPresented(T))
+    e:Connect(I.IdentityChanged,function(W) if W==T then t:SetWatermarkUsername(I:GetPresented(T)) end end)
+    P(l,t); E(l,t); c(l,t); N(l,t); p(l,t); a(l,t)
+    buildModelChanger(l,t)
+    t:AddSettingsTab()
+    t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true)
+end
+end
 
 tbl17.jf = function()
 local jf = tbl17.cache.jf
@@ -63318,10 +64393,19 @@ if inner == nil then
 return
 end
 inner.FighterState:Input("StartShooting")
+if v118.Data.MobileShootButton and not __kiciaRagebotAttacking then
+local equipped = inner.ItemBehaviors:EquippedItemAsGun()
+local indicator = K.MobileShootIndicator.Shared
+indicator:SetSource("Flickbot", true, equipped)
+task.delay(0.05, function()
+if not K.destroyed then indicator:SetSource("Flickbot", false, equipped) end
+end)
+end
 end
 
 index2.Destroy = function(arg)
 v116.release("Flickbot")
+K.MobileShootIndicator.Shared:SetSource("Flickbot", false)
 arg._trove:Destroy()
 end
 
