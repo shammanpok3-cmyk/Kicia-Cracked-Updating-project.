@@ -62652,6 +62652,16 @@ local function buildModelChanger(_, menu)
     }
     local soundIds = { ["73325703605178"]=true, ["94406584083681"]=true }
     local iconIds = { ["104600246515190"]=true }
+    local matchCounts = {Body=0, Logo=0, Animation=0, Sound=0, Icon=0}
+    local countedMatches = setmetatable({}, {__mode="k"})
+
+    local function recordMatch(object, kind)
+        local previous = countedMatches[object]
+        if previous == kind then return end
+        if previous and matchCounts[previous] then matchCounts[previous] -= 1 end
+        countedMatches[object] = kind
+        if matchCounts[kind] then matchCounts[kind] += 1 end
+    end
 
     local function assetId(value)
         if type(value) ~= "string" then return nil end
@@ -62719,6 +62729,28 @@ local function buildModelChanger(_, menu)
         return "version 1.00\n" .. triangles .. "\n" .. table.concat(output), triangles
     end
 
+    local function downloadAsset(url)
+        local ok, data = pcall(function() return game:HttpGet(url) end)
+        if ok and type(data) == "string" and #data > 0 then return data end
+        local requestFn = K.fn("request") or K.fn("http_request")
+        if not requestFn then
+            local environment = getgenv()
+            local synTable = environment and environment.syn
+            if type(synTable) == "table" and type(synTable.request) == "function" then
+                requestFn = synTable.request
+            end
+        end
+        if requestFn then
+            local requestOk, response = pcall(requestFn, {Url=url, Method="GET"})
+            local status = response and (response.StatusCode or response.Status)
+            if requestOk and response and (status == nil or (tonumber(status) and tonumber(status) >= 200 and tonumber(status) < 300))
+                and type(response.Body) == "string" and #response.Body > 0 then
+                return response.Body
+            end
+        end
+        return nil
+    end
+
     local function getCustomAsset(definition)
         if customAssets[definition.Path] then return customAssets[definition.Path] end
         local write = K.fn("writefile")
@@ -62736,8 +62768,8 @@ local function buildModelChanger(_, menu)
             exists = ok and result == true
         end
         if not exists then
-            local ok, data = pcall(function() return game:HttpGet(definition.Url) end)
-            if not ok or type(data) ~= "string" or #data == 0 then
+            local data = downloadAsset(definition.Url)
+            if type(data) ~= "string" or #data == 0 then
                 warn("[Kicia] Monster asset download failed: " .. definition.Path)
                 return nil
             end
@@ -62769,27 +62801,9 @@ local function buildModelChanger(_, menu)
 
     local meshParts = setmetatable({}, {__mode="k"})
     local meshTemplates = {}
-    local function applyMeshPart(object, kind)
-        local asset = customAssets[files[kind].Path]
-        if not asset then return end
-        local assetService = cloneref(game:GetService("AssetService"))
-        local template = meshTemplates[asset]
-        if not template then
-            local ok, result = pcall(function() return assetService:CreateMeshPartAsync(asset) end)
-            if not ok or not result then
-                warn("[Kicia] CreateMeshPartAsync failed for " .. kind .. ": " .. tostring(result))
-                return
-            end
-            template = result
-            meshTemplates[asset] = template
-        end
-        if not meshParts[object] then
-            local ok, original = pcall(function() return object:Clone() end)
-            if ok and original then meshParts[object] = original end
-        end
-        local ok, err = pcall(function() object:ApplyMesh(template) end)
-        if not ok then warn("[Kicia] ApplyMesh failed for " .. kind .. ": " .. tostring(err)) end
-    end
+    local watchedProperties = setmetatable({}, {__mode="k"})
+    local propertyConnections = {}
+    local applyToObject
 
     local function rememberAndSet(object, property, replacement)
         local ok, current = pcall(function() return object[property] end)
@@ -62802,34 +62816,84 @@ local function buildModelChanger(_, menu)
         if current ~= replacement then pcall(function() object[property] = replacement end) end
     end
 
-    local function applyToObject(object)
+    local function watchProperty(object, property)
+        local watched = watchedProperties[object]
+        if not watched then watched = {}; watchedProperties[object] = watched end
+        if watched[property] then return end
+        watched[property] = true
+        local ok, connection = pcall(function()
+            return object:GetPropertyChangedSignal(property):Connect(function()
+                if enabled and applyToObject then task.defer(applyToObject, object) end
+            end)
+        end)
+        if ok and connection then propertyConnections[#propertyConnections + 1] = connection end
+    end
+
+    local function applyMeshPart(object, kind)
+        local asset = customAssets[files[kind].Path]
+        if not asset then return end
+
+        -- Keep an untouched copy before changing MeshId, then use both methods
+        -- used by keyaug_skin.lua: direct MeshId assignment and ApplyMesh.
+        if not meshParts[object] then
+            local ok, original = pcall(function() return object:Clone() end)
+            if ok and original then meshParts[object] = original end
+        end
+        rememberAndSet(object, "MeshId", asset)
+
+        local assetService = cloneref(game:GetService("AssetService"))
+        local template = meshTemplates[asset]
+        if not template then
+            local ok, result = pcall(function() return assetService:CreateMeshPartAsync(asset) end)
+            if not ok or not result then
+                warn("[Kicia] CreateMeshPartAsync failed for " .. kind .. ": " .. tostring(result))
+                return
+            end
+            template = result
+            meshTemplates[asset] = template
+        end
+        local ok, err = pcall(function() object:ApplyMesh(template) end)
+        if not ok then warn("[Kicia] ApplyMesh failed for " .. kind .. ": " .. tostring(err)) end
+    end
+
+    applyToObject = function(object)
         if not enabled or not object then return end
         if object:IsA("MeshPart") then
+            watchProperty(object, "MeshId")
             local ok, value = pcall(function() return object.MeshId end)
             local kind = ok and meshMap[assetId(value)] or nil
-            if kind then applyMeshPart(object, kind) end
+            if kind then recordMatch(object, kind); applyMeshPart(object, kind) end
         elseif object:IsA("SpecialMesh") then
+            watchProperty(object, "MeshId")
             local ok, value = pcall(function() return object.MeshId end)
             local kind = ok and meshMap[assetId(value)] or nil
+            if kind then recordMatch(object, kind) end
             if kind and customAssets[files[kind].Path] then
                 rememberAndSet(object, "MeshId", customAssets[files[kind].Path])
             end
         elseif object:IsA("Animation") then
+            watchProperty(object, "AnimationId")
             local ok, value = pcall(function() return object.AnimationId end)
             local replacement = ok and animationMap[assetId(value)] or nil
-            if replacement then rememberAndSet(object, "AnimationId", "rbxassetid://"..replacement) end
+            if replacement then recordMatch(object, "Animation"); rememberAndSet(object, "AnimationId", "rbxassetid://"..replacement) end
         elseif object:IsA("Sound") then
+            watchProperty(object, "SoundId")
             local ok, value = pcall(function() return object.SoundId end)
+            if ok and soundIds[assetId(value)] then recordMatch(object, "Sound") end
             if ok and soundIds[assetId(value)] and customAssets[files.Sound.Path] then
                 rememberAndSet(object, "SoundId", customAssets[files.Sound.Path])
             end
         elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
+            watchProperty(object, "Image")
             local ok, value = pcall(function() return object.Image end)
+            if ok and iconIds[assetId(value)] then recordMatch(object, "Icon") end
             if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
                 rememberAndSet(object, "Image", customAssets[files.Icon.Path])
             end
         elseif object:IsA("Decal") or object:IsA("Texture") then
+            watchProperty(object, "Texture")
             local ok, value = pcall(function() return object.Texture end)
+            if ok and iconIds[assetId(value)] then recordMatch(object, "Icon") end
             if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
                 rememberAndSet(object, "Texture", customAssets[files.Icon.Path])
             end
@@ -62841,6 +62905,11 @@ local function buildModelChanger(_, menu)
             pcall(function() descendantConnection:Disconnect() end)
             descendantConnection = nil
         end
+        for _, connection in ipairs(propertyConnections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        table.clear(propertyConnections)
+        table.clear(watchedProperties)
         for object, originalMesh in pairs(meshParts) do
             pcall(function()
                 if object and object.Parent and originalMesh then
@@ -62863,6 +62932,8 @@ local function buildModelChanger(_, menu)
     local function enableReplacements()
         generation += 1
         local thisGeneration = generation
+        for kind in pairs(matchCounts) do matchCounts[kind] = 0 end
+        table.clear(countedMatches)
         enabled = true
         task.spawn(function()
             -- OBJ files are registered through the executor's custom-asset API;
@@ -62878,6 +62949,11 @@ local function buildModelChanger(_, menu)
             for _, object in ipairs(game:GetDescendants()) do
                 if not enabled or generation ~= thisGeneration then return end
                 applyToObject(object)
+            end
+            print(("[Kicia] Monster replacements matched | Body: %d, Logo: %d, Animation: %d, Sound: %d, Icon: %d")
+                :format(matchCounts.Body, matchCounts.Logo, matchCounts.Animation, matchCounts.Sound, matchCounts.Icon))
+            if matchCounts.Body == 0 and matchCounts.Logo == 0 then
+                warn("[Kicia] No Monster Body/Logo mesh IDs found in current descendants. The game may assign them later; property watchers remain active.")
             end
             print("[Kicia] Monster Over Default War Horn replacement pass completed.")
         end)
