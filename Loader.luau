@@ -61752,9 +61752,8 @@ local function runFortniteTexturePack()
             if writefile and isfile and getcustomasset then
                 local fileName = "mc_" .. tostring(#url % 100000) .. ".asset"
 
-                -- Use a cached custom asset when it already exists. Do not
-                -- download every texture/sound during RoundStarted: that made
-                -- the pack appear several seconds after the match began.
+                -- Use a cached custom asset when it already exists. Avoid
+                -- synchronous downloads during the first weapon-selection event.
                 if isfile(fileName) then
                     local asset = getcustomasset(fileName)
                     if asset and asset ~= "" then
@@ -62013,41 +62012,15 @@ local function waitForTextureApplyReady()
     end
     if K.destroyed then return false end
 
-    -- Wait for a fully spawned, living character (not just Character ~= nil).
+    -- Wait for a fully spawned, living character before listening for weapon selection.
     while not K.destroyed do
         local character = player.Character
         local humanoid = character and character:FindFirstChildOfClass("Humanoid")
         local rootPart = character and character:FindFirstChild("HumanoidRootPart")
         if character and character.Parent and humanoid and humanoid.Health > 0 and rootPart then
-            break
+            return true
         end
         task.wait(0.25)
-    end
-    if K.destroyed then return false end
-
-    -- Wait for the game's first actual round start. This also handles being
-    -- injected during an already-running round because status is checked live.
-    local duelers
-    local ok, result = pcall(function()
-        return tbl17.dr().new()
-    end)
-    if ok then duelers = result end
-    if not duelers then
-        warn("[Kicia] Auto texture apply could not attach to match state.")
-        return false
-    end
-    table.insert(K.cleanups, function()
-        if duelers then pcall(function() duelers:Destroy() end) end
-    end)
-    while not K.destroyed do
-        local localState = duelers.LocalState
-        if localState then
-            local statusOk, status = pcall(function() return localState:GetRoundStatus() end)
-            if statusOk and status == "RoundStarted" then
-                return true
-            end
-        end
-        task.wait(0.2)
     end
     return false
 end
@@ -62057,8 +62030,47 @@ task.spawn(function()
     if not waitForTextureApplyReady() then return end
     if K.destroyed or not autoApplyOnExecute then return end
 
-    -- Apply once at the first RoundStarted state after startup readiness.
-    applyTextureMode(textureModeDropdown.Value, true)
+    -- Listen for the first real weapon-pick opportunity. The game's own listener
+    -- checks both the PickWeapons page and CanPickWeapons while the character is alive.
+    local duelers
+    local ok, result = pcall(function()
+        return tbl17.dr().new()
+    end)
+    if not ok or not result then
+        warn("[Kicia] Auto texture apply could not attach to weapon selection.")
+        return
+    end
+    duelers = result
+    table.insert(K.cleanups, function()
+        if duelers then pcall(function() duelers:Destroy() end) end
+    end)
+
+    local applied = false
+    local observer = nil
+    local destroyObserverAfterAttach = false
+    observer = duelers:ObserveLocalState(function(localState, scope)
+        local localDueler = duelers.LocalDueler
+        local fighterState = localDueler and localDueler.FighterState
+        if not fighterState then return end
+
+        localState:ListenPickWeaponsOpen(scope, fighterState, function()
+            if applied or K.destroyed or not autoApplyOnExecute then return end
+            applied = true
+            applyTextureMode(textureModeDropdown.Value, true)
+            if observer then
+                observer:Destroy()
+            else
+                destroyObserverAfterAttach = true
+            end
+        end)
+    end, function()
+    end)
+    if destroyObserverAfterAttach and observer then
+        observer:Destroy()
+    end
+    table.insert(K.cleanups, function()
+        if observer then pcall(function() observer:Destroy() end) end
+    end)
 end)
 
 K.onUnload(function()
