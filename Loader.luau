@@ -55710,6 +55710,7 @@ fn37()
 end))
 
 triggerbot:Connect(arg.ContextRemoved, function()
+obj:ResetFiringState()
 obj._includedHitboxes = v119.DefaultProfile.HitboxSet
 end)
 
@@ -55782,6 +55783,11 @@ local equipped = inner.ItemBehaviors:GetEquipped()
 if equipped == nil or equipped.__type ~= "Gun" or v120(equipped, triggerbot.ActivationConditions) then
 arg:ResetFiringState()
 return
+end
+if triggerbot.MobileShootButton then
+arg._mobileShootIndicator:TrackWeapon(equipped)
+else
+arg._mobileShootIndicator:SetActive(false)
 end
 local v124 = arg:_CheckCrosshair(equipped, triggerbot)
 if __kiciaRagebotAttacking then
