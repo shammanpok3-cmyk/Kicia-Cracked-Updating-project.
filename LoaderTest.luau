@@ -15069,7 +15069,7 @@ imageLabel.Position = UDim2.fromScale(0.5, 0.5)
 local iconSize = page.TabIconSize
 local iconAssetId = string.match(arg5.Icon, "%d+")
 if iconAssetId == "111035196206285" or iconAssetId == "92155700308552" or iconAssetId == "108207188441273" or iconAssetId == "117069562646150" then
--- Keep the four Model Changer sub-tab icons at their requested native size.
+-- Keep every Model Changer category sub-tab icon at exactly 18 px.
 iconSize = 18
 end
 imageLabel.Size = UDim2.fromOffset(iconSize, iconSize)
@@ -62616,14 +62616,13 @@ local function buildModelChanger(_, menu)
     local misc = menu:AddTab({Label="Misc", Description="Model Changer and extra tools."})
     local primary = misc:AddTab({Label="Primary", Icon="rbxassetid://111035196206285", Description="Model Changer - Primary replacements."}):Grid({Columns=2})
     local secondary = misc:AddTab({Label="Secondary", Icon="rbxassetid://92155700308552", Description="Model Changer - Coming soon."}):Grid({Columns=2})
-    local melee = misc:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Model Changer - Coming soon."}):Grid({Columns=2})
+    local melee = misc:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Model Changer - Melee replacements."}):Grid({Columns=2})
     local utility = misc:AddTab({Label="Utility", Icon="rbxassetid://117069562646150", Description="Model Changer - Utility replacements."}):Grid({Columns=2})
 
     secondary:AddSection({Title="Coming Soon", Side="left"})
-    melee:AddSection({Title="Coming Soon", Side="left"})
     utility:AddSection({Title="Coming Soon", Side="left"})
 
-    local section = primary:AddSection({Title="Eyething Boneclaw Rifle", Side="left"})
+    local function addReplacementFeature(section, featureLabel, configKey, replacementJson)
     local enabled = false
     local generation = 0
     local descendantConnection = nil
@@ -62633,60 +62632,29 @@ local function buildModelChanger(_, menu)
 
     -- The replacement configuration is data-only; the engine below interprets each rule.
     local HttpService = cloneref(game:GetService("HttpService"))
-    local replacementJson = [=[
-{
-  "replacement_rules": [
-    {
-      "name": "boneclaw body",
-      "replace_ids": [12613284249],
-      "mode": "cdn",
-      "enabled": true,
-      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20body.obj"
-    },
-    {
-      "name": "REMOVE",
-      "replace_ids": [12613284036, 12613283569, 12613284768, 12613283355],
-      "mode": "id",
-      "enabled": true
-    },
-    {
-      "name": "mag",
-      "replace_ids": [12613284529],
-      "mode": "cdn",
-      "enabled": true,
-      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20mag.obj"
-    },
-    {
-      "name": "boneclaw shoot",
-      "replace_ids": [13087362838],
-      "mode": "cdn",
-      "enabled": true,
-      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20boneclaw.mp3"
-    },
-    {
-      "name": "asset replace",
-      "replace_ids": [17160682738],
-      "mode": "id",
-      "enabled": true,
-      "with_id": 100015754284323
-    },
-    {
-      "name": "upper",
-      "replace_ids": [14652718299],
-      "mode": "cdn",
-      "enabled": true,
-      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20eyes.obj"
-    }
-  ]
-}
-]=]
+
 
     local decodedOk, replacementConfig = pcall(function()
         return HttpService:JSONDecode(replacementJson)
     end)
     if not decodedOk or type(replacementConfig) ~= "table" then
-        error("[Kicia] Boneclaw replacement JSON could not be decoded: " .. tostring(replacementConfig))
+        error("[Kicia] " .. featureLabel .. " replacement JSON could not be decoded: " .. tostring(replacementConfig))
     end
+
+    -- Accept both flat replacement_rules and grouped JSON with children arrays.
+    local flatRules = {}
+    local function collectRules(items)
+        for _, item in ipairs(items or {}) do
+            if type(item) == "table" then
+                if type(item.children) == "table" then
+                    collectRules(item.children)
+                else
+                    flatRules[#flatRules + 1] = item
+                end
+            end
+        end
+    end
+    collectRules(replacementConfig.replacement_rules)
 
     local replacementLookup = {}
     local cdnRules = {}
@@ -62699,7 +62667,7 @@ local function buildModelChanger(_, menu)
     local matchCounts = {}
     local applyToObject
 
-    for _, rule in ipairs(replacementConfig.replacement_rules or {}) do
+    for _, rule in ipairs(flatRules) do
         if rule.enabled == true then
             rule._remove = rule.mode == "id" and rule.with_id == nil
             if rule.mode == "cdn" and type(rule.cdn_url) == "string" then
@@ -62719,7 +62687,9 @@ local function buildModelChanger(_, menu)
             end
             matchCounts[rule.name] = 0
             for _, replaceId in ipairs(rule.replace_ids or {}) do
-                replacementLookup[tostring(replaceId)] = rule
+                -- Normalize IDs like "71391425661565:0" to the asset ID portion.
+                local normalizedId = tostring(replaceId):match("%d+")
+                if normalizedId then replacementLookup[normalizedId] = rule end
             end
         end
     end
@@ -62812,7 +62782,7 @@ local function buildModelChanger(_, menu)
         local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
         local makeFolder = K.fn("makefolder")
         if not write or not getAsset then
-            warn("[Kicia] Boneclaw replacement needs writefile and getcustomasset/getsynasset.")
+            warn("[Kicia] " .. featureLabel .. " replacement needs writefile and getcustomasset/getsynasset.")
             return nil
         end
         if makeFolder then pcall(makeFolder, cacheFolder) end
@@ -62824,29 +62794,29 @@ local function buildModelChanger(_, menu)
         if not exists then
             local data = downloadAsset(rule.cdn_url)
             if type(data) ~= "string" or #data == 0 then
-                warn("[Kicia] Boneclaw asset download failed: " .. rule.name)
+                warn("[Kicia] " .. featureLabel .. " asset download failed: " .. rule.name)
                 return nil
             end
             if rule._extension == "obj" then
                 local converted, triangleCount = objToMesh(data)
                 if not converted then
-                    warn("[Kicia] OBJ conversion failed (no valid faces): " .. rule.name)
+                    warn("[Kicia] " .. featureLabel .. " OBJ conversion failed (no valid faces): " .. rule.name)
                     return nil
                 end
                 data = converted
                 if triangleCount > 20000 then
-                    warn("[Kicia] Boneclaw OBJ exceeds 20k triangles; the runtime may reject it.")
+                    warn("[Kicia] " .. featureLabel .. " OBJ exceeds 20k triangles; the runtime may reject it.")
                 end
             end
             local wrote, writeResult = pcall(write, rule._path, data)
             if not wrote or writeResult == false then
-                warn("[Kicia] Could not cache Boneclaw asset: " .. rule.name)
+                warn("[Kicia] Could not cache " .. featureLabel .. " asset: " .. rule.name)
                 return nil
             end
         end
         local ok, registered = pcall(getAsset, rule._path)
         if not ok or type(registered) ~= "string" or registered == "" then
-            warn("[Kicia] Could not register Boneclaw asset: " .. rule.name)
+            warn("[Kicia] Could not register " .. featureLabel .. " asset: " .. rule.name)
             return nil
         end
         customAssets[rule] = registered
@@ -62899,7 +62869,7 @@ local function buildModelChanger(_, menu)
         if not meshParts[object] then
             local ok, original = pcall(function() return object:Clone() end)
             if not ok or not original then
-                warn("[Kicia] Could not snapshot MeshPart before replacing: " .. rule.name)
+                warn("[Kicia] Could not snapshot MeshPart before replacing (" .. featureLabel .. "): " .. rule.name)
                 return
             end
             meshParts[object] = original
@@ -62910,14 +62880,14 @@ local function buildModelChanger(_, menu)
         if not template then
             local ok, result = pcall(function() return assetService:CreateMeshPartAsync(asset) end)
             if not ok or not result then
-                warn("[Kicia] CreateMeshPartAsync failed for " .. rule.name .. ": " .. tostring(result))
+                warn("[Kicia] CreateMeshPartAsync failed for " .. featureLabel .. " / " .. rule.name .. ": " .. tostring(result))
                 return
             end
             template = result
             meshTemplates[asset] = template
         end
         local ok, err = pcall(function() object:ApplyMesh(template) end)
-        if not ok then warn("[Kicia] ApplyMesh failed for " .. rule.name .. ": " .. tostring(err)) end
+        if not ok then warn("[Kicia] ApplyMesh failed for " .. featureLabel .. " / " .. rule.name .. ": " .. tostring(err)) end
     end
 
     local function propertiesFor(object)
@@ -63034,17 +63004,17 @@ local function buildModelChanger(_, menu)
                 applyToObject(object)
             end
             local summary = {}
-            for _, rule in ipairs(replacementConfig.replacement_rules) do
+            for _, rule in ipairs(flatRules) do
                 if rule.enabled == true then
                     summary[#summary + 1] = rule.name .. ": " .. tostring(matchCounts[rule.name] or 0)
                 end
             end
-            print("[Kicia] Boneclaw replacement matches | " .. table.concat(summary, ", "))
-            print("[Kicia] Eyething Boneclaw Rifle replacement pass completed.")
+            print("[Kicia] " .. featureLabel .. " replacement matches | " .. table.concat(summary, ", "))
+            print("[Kicia] " .. featureLabel .. " replacement pass completed.")
         end)
     end
 
-    local toggle = section:AddToggle({Label="Enable Eyething Boneclaw Rifle", Config={"EyethingBoneclawRifle","Enabled"}})
+    local toggle = section:AddToggle({Label="Enable " .. featureLabel, Config={configKey,"Enabled"}})
     toggle:OnChanged(function(value)
         if value == true then
             if not enabled then enableReplacements() end
@@ -63059,6 +63029,135 @@ local function buildModelChanger(_, menu)
         generation += 1
         restoreReplacements()
     end)
+    end
+
+
+local boneclawJson = [=[
+{
+  "replacement_rules": [
+    {
+      "name": "boneclaw body",
+      "replace_ids": [12613284249],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20body.obj"
+    },
+    {
+      "name": "REMOVE",
+      "replace_ids": [12613284036, 12613283569, 12613284768, 12613283355],
+      "mode": "id",
+      "enabled": true
+    },
+    {
+      "name": "mag",
+      "replace_ids": [12613284529],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20mag.obj"
+    },
+    {
+      "name": "boneclaw shoot",
+      "replace_ids": [13087362838],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20boneclaw.mp3"
+    },
+    {
+      "name": "asset replace",
+      "replace_ids": [17160682738],
+      "mode": "id",
+      "enabled": true,
+      "with_id": 100015754284323
+    },
+    {
+      "name": "upper",
+      "replace_ids": [14652718299],
+      "mode": "cdn",
+      "enabled": true,
+      "cdn_url": "https://github.com/WorldsDeathByBlight/Eyething-Boneclaw-Rifle/raw/refs/heads/main/eyething%20bc%20eyes.obj"
+    }
+  ]
+}
+]=]
+
+    local soulHarvesterJson = [=[
+{
+  "replacement_rules": [
+    {
+      "type": "group",
+      "name": "Model",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Handle Replace",
+          "replace_ids": [13753170814],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/randomck23/Soul-Harvester/raw/refs/heads/main/soul%20scythe%20body.obj"
+        },
+        {
+          "name": "Blade Replace",
+          "replace_ids": [13753170893],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/randomck23/Soul-Harvester/raw/refs/heads/main/soul%20scythe%20blade.obj"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "name": "Sounds",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Dash Replace",
+          "replace_ids": [16492958314],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/randomck23/Soul-Harvester/raw/refs/heads/main/soul%20dash.mp3"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "name": "Icon",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Icon Replace",
+          "replace_ids": [17160800186],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/randomck23/Soul-Harvester/blob/main/soul%20harvester%20thumbnail.png?raw=true"
+        },
+        {
+          "name": "Icon Replace 2",
+          "replace_ids": [13834995858],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/randomck23/Soul-Harvester/blob/main/soul%20harvester%20thumbnail%202.png?raw=true"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "name": "Wrap (half White half Bright over Paint)",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Hide Paint Texture",
+          "replace_ids": ["71391425661565:0"],
+          "mode": "id",
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}
+]=]
+
+    addReplacementFeature(primary:AddSection({Title="Eyething Boneclaw Rifle", Side="left"}), "Eyething Boneclaw Rifle", "EyethingBoneclawRifle", boneclawJson)
+    addReplacementFeature(melee:AddSection({Title="Soul Harvester", Side="left"}), "Soul Harvester", "SoulHarvester", soulHarvesterJson)
 end
 
 return function(l)
