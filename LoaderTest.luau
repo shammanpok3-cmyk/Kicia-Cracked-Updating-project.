@@ -62605,18 +62605,19 @@ tbl17 .hN()
 local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer
 
 local function buildModelChanger(_, menu)
-    local misc = menu:AddTab({Label="Misc", Description="Extra tools and model replacements."})
-    local modelChanger = misc:AddTab({Label="Model Changer", Description="Replace selected default models and assets."})
-    local primary = modelChanger:AddTab({Label="Primary", Icon="rbxassetid://111035196206285", Description="Primary model replacements."}):Grid({Columns=2})
-    local secondary = modelChanger:AddTab({Label="Secondary", Icon="rbxassetid://92155700308552", Description="Coming soon."}):Grid({Columns=2})
-    local melee = modelChanger:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Coming soon."}):Grid({Columns=2})
-    local utility = modelChanger:AddTab({Label="Utility", Icon="rbxassetid://117069562646150", Description="Coming soon."}):Grid({Columns=2})
+    -- The menu supports one nested-tab level. Keep the four category tabs
+    -- directly under Misc, with Model Changer as the parent feature label.
+    local misc = menu:AddTab({Label="Misc", Description="Model Changer and extra tools."})
+    local primary = misc:AddTab({Label="Primary", Icon="rbxassetid://111035196206285", Description="Model Changer - Primary replacements."}):Grid({Columns=2})
+    local secondary = misc:AddTab({Label="Secondary", Icon="rbxassetid://92155700308552", Description="Model Changer - Coming soon."}):Grid({Columns=2})
+    local melee = misc:AddTab({Label="Melee", Icon="rbxassetid://108207188441273", Description="Model Changer - Coming soon."}):Grid({Columns=2})
+    local utility = misc:AddTab({Label="Utility", Icon="rbxassetid://117069562646150", Description="Model Changer - Utility replacements."}):Grid({Columns=2})
 
+    primary:AddSection({Title="Model Changer - Primary", Side="left"})
     secondary:AddSection({Title="Coming Soon", Side="left"})
     melee:AddSection({Title="Coming Soon", Side="left"})
-    utility:AddSection({Title="Coming Soon", Side="left"})
 
-    local section = primary:AddSection({Title="Monster Over Default War Horn", Side="left"})
+    local section = utility:AddSection({Title="Monster Over Default War Horn", Side="left"})
     local enabled = false
     local generation = 0
     local descendantConnection = nil
