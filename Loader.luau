@@ -47,12 +47,6 @@ local blue = Color3.fromRGB(0, 190, 255)
 local function normalized(value)
 return string.lower(tostring(value)):gsub("[^%w]", "")
 end
-local function actionName(value)
-local name = normalized(value)
-return name == "fire" or name == "firebutton" or name == "buttonfire" or name == "primaryfire"
-or name == "primaryfirebutton" or name == "shoot" or name == "shootbutton" or name == "buttonshoot"
-or name == "startshooting" or name == "shooting" or name == "shootcontrol" or name == "shootingbutton"
-end
 local function visible(object, gui)
 if not object or not object:IsDescendantOf(gui) then return false end
 local node = object
@@ -62,25 +56,6 @@ if node:IsA("ScreenGui") and not node.Enabled then return false end
 node = node.Parent
 end
 return true
-end
-local function score(object, gui)
-if not visible(object, gui) then return nil end
-local node, depth, action, mobile = object, 0, false, false
-while node and node ~= gui and depth < 9 do
-local name = normalized(node.Name)
-if name:find("oahtware", 1, true) or name:find("kicia", 1, true) then return nil end
-if depth < 3 then
-if actionName(name) then action = true end
-for _, key in ipairs({"Action", "ActionName", "Input", "InputName", "Control"}) do
-local ok, value = pcall(function() return node:GetAttribute(key) end)
-if ok and value and actionName(value) then action = true end
-end
-end
-if name:find("mobile", 1, true) or name:find("touch", 1, true) then mobile = true end
-node, depth = node.Parent, depth + 1
-end
-if not action or not (mobile or UserInputService.TouchEnabled) then return nil end
-return (mobile and 20 or 0) + (actionName(object.Name) and 10 or 0) + (object:IsA("GuiButton") and 6 or 0)
 end
 local automaticFlags = {"Automatic", "IsAutomatic", "AutoFire", "FullAuto", "Continuous"}
 local function continuous(weapon)
@@ -105,7 +80,7 @@ local data = weapon and weapon._data
 return inner and tonumber(inner._shoot_cooldown), data and tonumber(data.Ammo), weapon and tonumber(weapon.ShotRequestCount)
 end
 function Indicator.new()
-local self = setmetatable({ _button=nil, _manual=nil, _nativeSaved={}, _nextScan=0,
+local self = setmetatable({ _button=nil, _nativeSaved={}, _nextScan=0,
 _weapon=nil, _firing=false, _held=false, _pulseUntil=0, _pendingUntil=0,
 _bound=false, _destroyed=false, _warned=false,
 _bindName="OahtwareMobileShoot_" .. HttpService:GenerateGUID(false) }, Indicator)
@@ -150,14 +125,13 @@ if not gui then return nil end
 local main = gui:FindFirstChild("MainGui")
 local mobile = main and main:FindFirstChild("MobileInputs")
 local buttons = mobile and mobile:FindFirstChild("Buttons")
-local exact = buttons and buttons:FindFirstChild("mobile_shoot")
-exact = exact or gui:FindFirstChild("mobile_shoot", true)
-if exact then
+-- The game's confirmed native shoot control path:
+-- PlayerGui.MainGui.MobileInputs.Buttons.mobile_shoot
+if not buttons then return nil end
+local exact = buttons:FindFirstChild("mobile_shoot")
+if not exact then return nil end
 self._hiddenNative = not visible(exact, gui)
 if exact:IsA("GuiObject") and not self._hiddenNative then return exact end
-return nil
-end
-if self._manual and visible(self._manual, gui) then return self._manual end
 return nil
 end
 function Indicator:_Show()
@@ -261,33 +235,10 @@ self._pulseUntil, self._pendingUntil = 0, 0
 self:_ClearVisual()
 if self._bound then RunService:UnbindFromRenderStep(self._bindName); self._bound = false end
 end
-function Indicator:BeginPick()
-if self._pickConnection then self._pickConnection:Disconnect() end
-warn("[Oahtware] Tap the game's shoot button once to select its visual control.")
-self._pickConnection = UserInputService.InputBegan:Connect(function(input)
-if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-local gui = player:FindFirstChild("PlayerGui")
-if not gui then return end
-local objects = gui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
-local choice
-for _, object in ipairs(objects) do
-if object.Name ~= "__OahtwareShootFeedback" and object:IsA("GuiButton") then choice = object; break end
-end
-choice = choice or objects[1]
-if not choice then return end
-if not choice then return end
-self._pickConnection:Disconnect(); self._pickConnection = nil
-self:_ClearVisual()
-self._manual, self._button = choice, choice
-self._nextScan, self._warned = 0, false
-warn("[Oahtware] Selected mobile shoot control: " .. choice:GetFullName())
-end)
-end
 function Indicator:Destroy()
 self:SetActive(false)
 self._destroyed = true
-if self._pickConnection then self._pickConnection:Disconnect(); self._pickConnection = nil end
-self._manual, self._button, self._weapon = nil, nil, nil
+self._button, self._weapon = nil, nil
 if Indicator.Current == self then Indicator.Current = nil end
 end
 K.MobileShootIndicator = Indicator
@@ -60411,7 +60362,7 @@ return h9.c
 end
 end
 do 
-local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddToggle({Label="Mobile shoot button",Tooltip="Show the game's native shoot button in blue while Triggerbot fires (mobile).",Config={"Triggerbot","MobileShootButton"}});S:AddButton({Label="Select shoot button",Tooltip="If automatic detection misses it, press this and tap the game's shoot button once.",OnClick=function()local indicator=K.MobileShootIndicator.Current;if indicator then indicator:BeginPick();end;end});S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
+local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P,a= tbl17 .dX(), tbl17 .h2(), tbl17 .h6(), tbl17 .h3(), tbl17 .a7();return function(l,e)local c,E=e.ActivationConditions,e.TargetConditions;local p,T,t,x,S=c.Options,c.Labels,E.Options,E.Labels,l:AddSection({Title="Triggerbot",Side="left"});if e.PinHint~=nil then S:AddLabel({Label=e.PinHint});end;N(S,"Enable Triggerbot",{"Always","Toggle","Hold"},{"Triggerbot"},true);S:AddToggle({Label="Mobile shoot button",Tooltip="Show the game's native shoot button in blue while Triggerbot fires (mobile).",Config={"Triggerbot","MobileShootButton"}});S:AddMultiDropdown({Label="Activation Rules",Options=P(p),Default=I(a(p)),Labels=T,Config={"Triggerbot","ActivationConditions"}});S:AddMultiDropdown({Label="Target Filters",Options=P(t),Default=I(a(t)),Labels=x,Config={"Triggerbot","TargetConditions"}});S:AddSlider({Label="Reaction Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReactionTime"}});S:AddSlider({Label="Release Delay (s)",Min=0,Max=2,Step=0.01,Config={"Triggerbot","ReleaseTime"}});return(W(S,"Triggerbot",e.TargetHitboxes));end;end
 
 tbl17.ia = function()
 local ia = tbl17.cache.ia
@@ -60513,7 +60464,7 @@ return ii.c
 end
 end
 do 
-local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://119940124367564",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
+local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://104874782100589",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
 
 tbl17.ij = function()
 local ij = tbl17.cache.ij
@@ -61723,7 +61674,7 @@ return iz.c
 end
 end
 do 
-local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Choose a texture mode."})
+local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://137489168417211",Description="Choose a texture mode."})
 local textureGrid=textureTab:Grid({Columns=2})
 local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
 local texturePackConnection=nil
