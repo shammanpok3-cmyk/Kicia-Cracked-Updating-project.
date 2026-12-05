@@ -62634,7 +62634,7 @@ local function buildModelChanger(_, menu)
     tbl17.w().ensureStorageDirectories(cacheFolder)
 
     local files = {
-        Body = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj", Path=cacheFolder.."/monster_body.mesh"},
+        Body = {Url="https://raw.githubusercontent.com/shammanpok3-cmyk/Kicia-Cracked-Updating-project./refs/heads/main/mons2tu.obj", Path=cacheFolder.."/monster_body_mons2tu.mesh"},
         Logo = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj", Path=cacheFolder.."/monster_logo.mesh"},
         Sound = {Url="https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3", Path=cacheFolder.."/monster_energy.mp3"},
         Icon = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true", Path=cacheFolder.."/monster_icon.png"},
