@@ -61735,6 +61735,13 @@ local function runRemoveTexture()
         texturePackConnection:Disconnect()
         texturePackConnection=nil
     end
+
+    -- Connect first so textures streamed in while the initial scan is running
+    -- are not missed. Remove Texture also stays active for later streamed assets.
+    texturePackConnection=game.DescendantAdded:Connect(function(obj)
+        task.defer(applyRemoveTexture, obj)
+    end)
+
     for _,descendant in ipairs(game:GetDescendants()) do
         applyRemoveTexture(descendant)
     end
@@ -61963,163 +61970,117 @@ textureSection:AddButton({
     end
 })
 
+local startTextureAutoApplyWatch
+local textureAutoApplyConnections = {}
+local function stopTextureAutoApplyWatch()
+    for _, connection in ipairs(textureAutoApplyConnections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    table.clear(textureAutoApplyConnections)
+end
+
 local autoApplyToggle=textureSection:AddToggle({
     Label="Auto apply on execute",
     Config={"Texture","AutoApply"},
     OnChanged=function(value)
         autoApplyOnExecute=value==true
+        if autoApplyOnExecute and startTextureAutoApplyWatch then
+            task.spawn(startTextureAutoApplyWatch)
+        elseif not autoApplyOnExecute then
+            stopTextureAutoApplyWatch()
+        end
     end
 })
-autoApplyOnExecute=autoApplyToggle.Value==true
 
-local function isLoadingGuiActive(playerGui)
-    if not playerGui then return true end
-    for _, object in ipairs(playerGui:GetDescendants()) do
-        local name = string.lower(object.Name)
-        if string.find(name, "loading", 1, true) then
-            if object:IsA("ScreenGui") and object.Enabled then
-                return true
-            elseif object:IsA("GuiObject") and object.Visible then
-                return true
-            end
-        end
+local function hasRemoveTextureAssetId(obj)
+    if not obj then return false end
+
+    local properties = nil
+    if obj:IsA("Decal") or obj:IsA("Texture") then
+        properties = {"Texture"}
+    elseif obj:IsA("MeshPart") then
+        properties = {"TextureID"}
+    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        properties = {"Image"}
+    elseif obj:IsA("Sound") then
+        properties = {"SoundId"}
     end
-    return false
-end
 
-local function waitForTextureApplyReady()
-    if not game:IsLoaded() then game.Loaded:Wait() end
-
-    local player = Players.LocalPlayer
-    while not K.destroyed and player == nil do
-        task.wait(0.25)
-        player = Players.LocalPlayer
-    end
-    if K.destroyed or not player then return false end
-
-    local playerGui = player:FindFirstChildOfClass("PlayerGui")
-    while not K.destroyed and playerGui == nil do
-        task.wait(0.25)
-        playerGui = player:FindFirstChildOfClass("PlayerGui")
-    end
-    if K.destroyed or not playerGui then return false end
-
-    -- Only wait for the game UI/loading overlay. Map spawning is the actual
-    -- trigger below, so a living character or weapon-selection page is not required.
-    while not K.destroyed do
-        local mainGui = playerGui:FindFirstChild("MainGui")
-        if mainGui and not isLoadingGuiActive(playerGui) then
+    if not properties then return false end
+    for _, property in ipairs(properties) do
+        local ok, value = pcall(function() return obj[property] end)
+        if ok and type(value) == "string" and string.match(value, "%d+") == "7658055825" then
             return true
         end
-        task.wait(0.25)
     end
     return false
 end
 
-task.spawn(function()
-    if not autoApplyOnExecute then return end
-    if not waitForTextureApplyReady() then return end
-    if K.destroyed or not autoApplyOnExecute then return end
+startTextureAutoApplyWatch = function()
+    stopTextureAutoApplyWatch()
+    if not autoApplyOnExecute or K.destroyed then return end
 
-    -- Use the game's Duelers module. The map system identifies a spawned map
-    -- through the local FighterState's EnvironmentId and its matching
-    -- CollectionService tag: "RaycastWhitelist" .. EnvironmentId.
-    local duelers
-    local ok, result = pcall(function()
-        return tbl17.dq().new()
-    end)
-    if not ok or not result then
-        warn("[Kicia] Auto texture apply could not attach to map detection.")
-        return
-    end
-    duelers = result
-    table.insert(K.cleanups, function()
-        if duelers then pcall(function() duelers:Destroy() end) end
-    end)
+    local triggered = false
+    local watchedObjects = setmetatable({}, {__mode = "k"})
 
-    local CollectionService = game:GetService("CollectionService")
-    local applied = false
-    local observer = nil
-    local destroyObserverAfterAttach = false
-
-    local function applyAfterMapSpawn()
-        if applied or K.destroyed or not autoApplyOnExecute then return end
-        applied = true
-        task.defer(function()
-            if not K.destroyed and autoApplyOnExecute then
-                applyTextureMode(textureModeDropdown.Value, true)
-            end
-            if observer then
-                observer:Destroy()
-            else
-                destroyObserverAfterAttach = true
-            end
-        end)
+    local function triggerIfReady(obj)
+        if triggered or not autoApplyOnExecute or K.destroyed then return end
+        if hasRemoveTextureAssetId(obj) then
+            triggered = true
+            stopTextureAutoApplyWatch()
+            task.defer(function()
+                if not K.destroyed and autoApplyOnExecute then
+                    applyTextureMode(textureModeDropdown.Value, true)
+                    print("[Kicia] Auto texture apply triggered by asset 7658055825.")
+                end
+            end)
+        end
     end
 
-    observer = duelers:ObserveLocalState(function(localState, scope)
-        local localDueler = duelers.LocalDueler
-        local fighterState = localDueler and localDueler.FighterState
-        if not fighterState then return end
+    local function watchObject(obj)
+        if watchedObjects[obj] or not obj then return end
+        watchedObjects[obj] = true
 
-        local activeEnvironmentId = nil
+        triggerIfReady(obj)
+        if triggered then return end
 
-        local function resolveSpawnedMap(environmentId)
-            if applied or K.destroyed or not autoApplyOnExecute then return end
-            if environmentId == nil or environmentId ~= activeEnvironmentId then return end
+        local properties = nil
+        if obj:IsA("Decal") or obj:IsA("Texture") then
+            properties = {"Texture"}
+        elseif obj:IsA("MeshPart") then
+            properties = {"TextureID"}
+        elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            properties = {"Image"}
+        elseif obj:IsA("Sound") then
+            properties = {"SoundId"}
+        end
 
-            local tag = "RaycastWhitelist" .. tostring(environmentId)
-
-            local function checkMap()
-                if applied or K.destroyed or not autoApplyOnExecute then return end
-                if environmentId ~= activeEnvironmentId then return end
-
-                local taggedInstances = CollectionService:GetTagged(tag)
-                local mapInstance = taggedInstances[1]
-                if not mapInstance then return end
-
-                -- Mirror the game's current-map model resolution: walk upward
-                -- from the tagged instance until its map Model is found.
-                local mapModel = mapInstance
-                while mapModel and mapModel ~= workspace do
-                    local isMapModel = mapModel.ClassName == "Model"
-                    local hasMatchingEnvironment = false
-                    pcall(function()
-                        hasMatchingEnvironment = mapModel:GetAttribute("EnvironmentID") == environmentId
-                    end)
-
-                    if isMapModel or hasMatchingEnvironment then
-                        applyAfterMapSpawn()
-                        return
-                    end
-
-                    mapModel = mapModel.Parent
+        if properties then
+            for _, property in ipairs(properties) do
+                local ok, signal = pcall(function() return obj:GetPropertyChangedSignal(property) end)
+                if ok and signal then
+                    table.insert(textureAutoApplyConnections, signal:Connect(function()
+                        triggerIfReady(obj)
+                    end))
                 end
             end
-
-            scope:Connect(CollectionService:GetInstanceAddedSignal(tag), checkMap)
-            checkMap()
         end
-
-        local function onEnvironmentChanged(environmentId)
-            activeEnvironmentId = environmentId
-            if environmentId ~= nil then
-                resolveSpawnedMap(environmentId)
-            end
-        end
-
-        scope:Connect(fighterState.EnvironmentIdChanged, onEnvironmentChanged)
-        onEnvironmentChanged(fighterState.EnvironmentId)
-    end, function()
-    end)
-
-    if destroyObserverAfterAttach and observer then
-        observer:Destroy()
     end
-    table.insert(K.cleanups, function()
-        if observer then pcall(function() observer:Destroy() end) end
-    end)
-end)
+
+    -- Listen before scanning to avoid missing the target while the map streams in.
+    table.insert(textureAutoApplyConnections, game.DescendantAdded:Connect(watchObject))
+    for _, obj in ipairs(game:GetDescendants()) do
+        watchObject(obj)
+        if triggered then break end
+    end
+
+    table.insert(K.cleanups, stopTextureAutoApplyWatch)
+end
+
+autoApplyOnExecute=autoApplyToggle.Value==true
+if autoApplyOnExecute then
+    task.spawn(startTextureAutoApplyWatch)
+end
 
 K.onUnload(function()
     if texturePackConnection then
