@@ -61637,22 +61637,48 @@ local Rules={
     print("Script listo - X roja solo en botones de salir")
 end
 
-textureSection:AddDropdown({
+local function applyTextureMode(value, delayed)
+    if value=="Remove texture" then
+        if minecraftPackConnection then
+            minecraftPackConnection:Disconnect()
+            minecraftPackConnection=nil
+        end
+        if delayed then
+            task.spawn(function()
+                task.wait(1.5)
+                runRemoveTexture()
+            end)
+        else
+            runRemoveTexture()
+        end
+    elseif value=="Minecraft Texture Pack" then
+        task.spawn(runMinecraftTexturePack)
+    end
+end
+
+local textureModeDropdown=textureSection:AddDropdown({
     Label="Texture mode",
     Options={"Remove texture","Minecraft Texture Pack"},
     Default="Remove texture",
     OnChanged=function(value)
-        if value=="Remove texture" then
-            if minecraftPackConnection then
-                minecraftPackConnection:Disconnect()
-                minecraftPackConnection=nil
-            end
-            runRemoveTexture()
-        elseif value=="Minecraft Texture Pack" then
-            task.spawn(runMinecraftTexturePack)
-        end
+        applyTextureMode(value, false)
     end
 })
+
+textureSection:AddButton({
+    Label="Apply now",
+    OnClick=function()
+        applyTextureMode(textureModeDropdown.Value, false)
+    end
+})
+
+-- Automatically apply the selected mode whenever the loader executes.
+-- Delay the one-time remove pass slightly so game UI/assets have time to load.
+task.spawn(function()
+    task.wait(1.5)
+    applyTextureMode(textureModeDropdown.Value, false)
+end)
+
 K.onUnload(function()
     if minecraftPackConnection then
         minecraftPackConnection:Disconnect()
