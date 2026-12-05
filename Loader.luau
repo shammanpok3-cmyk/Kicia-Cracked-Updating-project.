@@ -60464,7 +60464,7 @@ return ii.c
 end
 end
 do 
-local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://104874782100589",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
+local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://102406260498848",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
 
 tbl17.ij = function()
 local ij = tbl17.cache.ij
@@ -61958,11 +61958,66 @@ local autoApplyToggle=textureSection:AddToggle({
 })
 autoApplyOnExecute=autoApplyToggle.Value==true
 
-task.spawn(function()
-    task.wait(1.5)
-    if autoApplyOnExecute then
-        applyTextureMode(textureModeDropdown.Value, false)
+local function isLoadingGuiActive(playerGui)
+    if not playerGui then return true end
+    for _, object in ipairs(playerGui:GetDescendants()) do
+        local name = string.lower(object.Name)
+        if string.find(name, "loading", 1, true) then
+            if object:IsA("ScreenGui") and object.Enabled then
+                return true
+            elseif object:IsA("GuiObject") and object.Visible then
+                return true
+            end
+        end
     end
+    return false
+end
+
+local function waitForTextureApplyReady()
+    if not game:IsLoaded() then game.Loaded:Wait() end
+
+    local player = Players.LocalPlayer
+    while not K.destroyed and player == nil do
+        task.wait(0.25)
+        player = Players.LocalPlayer
+    end
+    if K.destroyed or not player then return false end
+
+    local playerGui = player:FindFirstChildOfClass("PlayerGui")
+    while not K.destroyed and playerGui == nil do
+        task.wait(0.25)
+        playerGui = player:FindFirstChildOfClass("PlayerGui")
+    end
+    if K.destroyed or not playerGui then return false end
+
+    -- Wait until the game's loading overlay has disappeared and its main UI is ready.
+    while not K.destroyed do
+        local mainGui = playerGui:FindFirstChild("MainGui")
+        if mainGui and not isLoadingGuiActive(playerGui) then break end
+        task.wait(0.25)
+    end
+    if K.destroyed then return false end
+
+    -- Wait for a fully spawned, living character (not just Character ~= nil).
+    while not K.destroyed do
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+        if character and character.Parent and humanoid and humanoid.Health > 0 and rootPart then
+            return true
+        end
+        task.wait(0.25)
+    end
+    return false
+end
+
+task.spawn(function()
+    if not autoApplyOnExecute then return end
+    if not waitForTextureApplyReady() then return end
+    if K.destroyed or not autoApplyOnExecute then return end
+
+    -- Use the selected texture mode after the game and character are ready.
+    applyTextureMode(textureModeDropdown.Value, true)
 end)
 
 K.onUnload(function()
