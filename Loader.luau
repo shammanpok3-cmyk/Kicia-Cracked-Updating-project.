@@ -62004,20 +62004,11 @@ local function waitForTextureApplyReady()
     end
     if K.destroyed or not playerGui then return false end
 
-    -- Wait until the game's loading overlay has disappeared and its main UI is ready.
+    -- Only wait for the game UI/loading overlay. Map spawning is the actual
+    -- trigger below, so a living character or weapon-selection page is not required.
     while not K.destroyed do
         local mainGui = playerGui:FindFirstChild("MainGui")
-        if mainGui and not isLoadingGuiActive(playerGui) then break end
-        task.wait(0.25)
-    end
-    if K.destroyed then return false end
-
-    -- Wait for a fully spawned, living character before listening for weapon selection.
-    while not K.destroyed do
-        local character = player.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
-        if character and character.Parent and humanoid and humanoid.Health > 0 and rootPart then
+        if mainGui and not isLoadingGuiActive(playerGui) then
             return true
         end
         task.wait(0.25)
@@ -62030,14 +62021,15 @@ task.spawn(function()
     if not waitForTextureApplyReady() then return end
     if K.destroyed or not autoApplyOnExecute then return end
 
-    -- Listen for the first real weapon-pick opportunity. The game's own listener
-    -- checks both the PickWeapons page and CanPickWeapons while the character is alive.
+    -- Use the game's Duelers module. The map system identifies a spawned map
+    -- through the local FighterState's EnvironmentId and its matching
+    -- CollectionService tag: "RaycastWhitelist" .. EnvironmentId.
     local duelers
     local ok, result = pcall(function()
-        return tbl17.dr().new()
+        return tbl17.dq().new()
     end)
     if not ok or not result then
-        warn("[Kicia] Auto texture apply could not attach to weapon selection.")
+        warn("[Kicia] Auto texture apply could not attach to map detection.")
         return
     end
     duelers = result
@@ -62045,26 +62037,82 @@ task.spawn(function()
         if duelers then pcall(function() duelers:Destroy() end) end
     end)
 
+    local CollectionService = game:GetService("CollectionService")
     local applied = false
     local observer = nil
     local destroyObserverAfterAttach = false
-    observer = duelers:ObserveLocalState(function(localState, scope)
-        local localDueler = duelers.LocalDueler
-        local fighterState = localDueler and localDueler.FighterState
-        if not fighterState then return end
 
-        localState:ListenPickWeaponsOpen(scope, fighterState, function()
-            if applied or K.destroyed or not autoApplyOnExecute then return end
-            applied = true
-            applyTextureMode(textureModeDropdown.Value, true)
+    local function applyAfterMapSpawn()
+        if applied or K.destroyed or not autoApplyOnExecute then return end
+        applied = true
+        task.defer(function()
+            if not K.destroyed and autoApplyOnExecute then
+                applyTextureMode(textureModeDropdown.Value, true)
+            end
             if observer then
                 observer:Destroy()
             else
                 destroyObserverAfterAttach = true
             end
         end)
+    end
+
+    observer = duelers:ObserveLocalState(function(localState, scope)
+        local localDueler = duelers.LocalDueler
+        local fighterState = localDueler and localDueler.FighterState
+        if not fighterState then return end
+
+        local activeEnvironmentId = nil
+
+        local function resolveSpawnedMap(environmentId)
+            if applied or K.destroyed or not autoApplyOnExecute then return end
+            if environmentId == nil or environmentId ~= activeEnvironmentId then return end
+
+            local tag = "RaycastWhitelist" .. tostring(environmentId)
+
+            local function checkMap()
+                if applied or K.destroyed or not autoApplyOnExecute then return end
+                if environmentId ~= activeEnvironmentId then return end
+
+                local taggedInstances = CollectionService:GetTagged(tag)
+                local mapInstance = taggedInstances[1]
+                if not mapInstance then return end
+
+                -- Mirror the game's current-map model resolution: walk upward
+                -- from the tagged instance until its map Model is found.
+                local mapModel = mapInstance
+                while mapModel and mapModel ~= workspace do
+                    local isMapModel = mapModel.ClassName == "Model"
+                    local hasMatchingEnvironment = false
+                    pcall(function()
+                        hasMatchingEnvironment = mapModel:GetAttribute("EnvironmentID") == environmentId
+                    end)
+
+                    if isMapModel or hasMatchingEnvironment then
+                        applyAfterMapSpawn()
+                        return
+                    end
+
+                    mapModel = mapModel.Parent
+                end
+            end
+
+            scope:Connect(CollectionService:GetInstanceAddedSignal(tag), checkMap)
+            checkMap()
+        end
+
+        local function onEnvironmentChanged(environmentId)
+            activeEnvironmentId = environmentId
+            if environmentId ~= nil then
+                resolveSpawnedMap(environmentId)
+            end
+        end
+
+        scope:Connect(fighterState.EnvironmentIdChanged, onEnvironmentChanged)
+        onEnvironmentChanged(fighterState.EnvironmentId)
     end, function()
     end)
+
     if destroyObserverAfterAttach and observer then
         observer:Destroy()
     end
