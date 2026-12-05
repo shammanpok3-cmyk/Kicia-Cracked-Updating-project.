@@ -64487,8 +64487,9 @@ local v116 = tbl17.jA()
 tbl17.jB()
 local v117 = tbl17.jy()
 local v118 = tbl17.jC()
-local vector = Vector3.new(0, -0.7, 0.05)
-local vector2 = Vector3.new(0, -3.85, 0.05)
+-- Keep the hitscan aim point centered on the selected head hitbox.
+local vector = Vector3.zero
+local vector2 = Vector3.zero
 
 local tbl18 = {
 ["\0"] = -9e37,
@@ -64585,8 +64586,9 @@ local v116 = tbl17.jA()
 tbl17.jB()
 local v117 = tbl17.jy()
 local v118 = tbl17.jC()
-local vector = Vector3.new(0, -v86[195], 0.05)
-local vector2 = Vector3.new(v86[186], -3.85, 0.05)
+-- Keep both grounded and airborne projectile origins aligned with the target head.
+local vector = Vector3.zero
+local vector2 = Vector3.zero
 
 local tbl18 = {
 ["\0"] = -9e37,
