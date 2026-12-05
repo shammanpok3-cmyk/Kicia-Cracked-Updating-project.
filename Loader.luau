@@ -71,8 +71,9 @@ if type(spam) == "table" then
 local value = spam.StartShooting
 return value ~= nil and value ~= false
 end
--- Older weapon definitions expose only their firing interval.
-return (tonumber(info.ShootCooldown) or 1) <= 0.2
+-- Do not infer full-auto from a short cooldown: some semi-auto weapons
+-- have very fast shot intervals. Unknown fire modes use per-shot feedback.
+return false
 end
 local function sample(weapon)
 local inner = weapon and weapon.Inner
@@ -188,7 +189,7 @@ or (ammo and self._ammo and ammo < self._ammo)
 or (shots and self._shots and shots > self._shots)
 self._cooldown, self._ammo, self._shots = cooldown, ammo, shots
 if fired and (self._firing or os.clock() <= self._pendingUntil) and not continuous(self._weapon) then
-self._pulseUntil = os.clock() + 0.5
+self._pulseUntil = os.clock() + 0.14
 end
 return fired == true
 end
@@ -224,7 +225,7 @@ if self._firing then self._pendingUntil = os.clock() + 0.15 end
 local observed = self:_PollShot()
 -- A single request can precede the client's ammo/cooldown update by a frame.
 -- Only the rising edge gets a fallback pulse; repeated requests cannot extend it.
-if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + 0.5 end
+if rising and not observed and not continuous(weapon) and (self._ammo == nil or self._ammo > 0) then self._pulseUntil = os.clock() + 0.14 end
 if self._firing or os.clock() < self._pulseUntil or os.clock() <= self._pendingUntil then self:_StartRender() end
 self:_Render(true)
 end
@@ -61751,16 +61752,14 @@ local function runFortniteTexturePack()
             if writefile and isfile and getcustomasset then
                 local fileName = "mc_" .. tostring(#url % 100000) .. ".asset"
 
-                if not isfile(fileName) then
-                    local data = game:HttpGet(url)
-                    if data and #data > 80 then
-                        writefile(fileName, data)
+                -- Use a cached custom asset when it already exists. Do not
+                -- download every texture/sound during RoundStarted: that made
+                -- the pack appear several seconds after the match began.
+                if isfile(fileName) then
+                    local asset = getcustomasset(fileName)
+                    if asset and asset ~= "" then
+                        return asset
                     end
-                end
-
-                local asset = getcustomasset(fileName)
-                if asset and asset ~= "" then
-                    return asset
                 end
             end
 
@@ -61916,7 +61915,6 @@ local function runFortniteTexturePack()
         end
     end
 
-    task.wait(1.5)
     for _, descendant in ipairs(game:GetDescendants()) do
         task.spawn(apply, descendant)
     end
@@ -61936,19 +61934,11 @@ local function applyTextureMode(value, delayed)
         minecraftAutoConnection=nil
     end
     if value=="Remove texture" then
-        if delayed then
-            task.spawn(function()
-                task.wait(1.5)
-                runRemoveTexture()
-            end)
-        else
-            runRemoveTexture()
-        end
+        runRemoveTexture()
     elseif value=="Fortnite Texture Pack" then
         task.spawn(runFortniteTexturePack)
     elseif value=="Minecraft Texture Pack" then
         task.spawn(function()
-            if delayed then task.wait(1.5) end
             if applyMinecraftPackPass then
                 local count=applyMinecraftPackPass()
                 print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
@@ -62082,12 +62072,13 @@ local function getMinecraftAsset(url)
     local success,result=pcall(function()
         if writefile and isfile and getcustomasset then
             local fileName="mc_"..tostring(#url%100000)..".asset"
-            if not isfile(fileName) then
-                local data=game:HttpGet(url)
-                if data and #data>80 then writefile(fileName,data) end
+            -- Only use a previously cached custom asset. Falling back to
+            -- the remote URL avoids blocking first-match application on a
+            -- long series of synchronous HTTP downloads.
+            if isfile(fileName) then
+                local asset=getcustomasset(fileName)
+                if asset and asset~="" then return asset end
             end
-            local asset=getcustomasset(fileName)
-            if asset and asset~="" then return asset end
         end
         return url
     end)
