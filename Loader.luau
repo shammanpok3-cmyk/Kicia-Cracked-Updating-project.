@@ -3,40 +3,13 @@ local __kiciaRagebotAttacking = false
 if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
 
--- Singleton carrier via _G. rawget/rawset bypass any __index/__newindex
--- metamethods the game side may have installed on the global table.
-local rawget, rawset = rawget, rawset
-local _G_KEY = "__KiciaRebuild"
-do
-    local existing = rawget(_G, _G_KEY)
-    if type(existing) == "table" and type(existing.Unload) == "function" then
-        pcall(existing.Unload)
-    end
+if getgenv().KiciaRebuild and getgenv().KiciaRebuild.Unload then
+    pcall(getgenv().KiciaRebuild.Unload)
 end
-
 local K: { [string]: any } = { connections = {}, cleanups = {}, destroyed = false }
-rawset(_G, _G_KEY, K)
+getgenv().KiciaRebuild = K
 
--- Probe executor globals without getgenv().
--- Pass 1: rawget on _G — works on UNC-compliant executors where _G is the
---         executor env.
--- Pass 2: load() trick — load() inherits the executor's upvalue environment,
---         so it resolves names that live there even when _G is a separate table
---         (Synapse X, some others). Falls back cleanly to nil.
-local function probeGlobal(names: {string}): ((...any) -> ...any)?
-    for _, name in ipairs(names) do
-        local v = rawget(_G, name)
-        if type(v) == "function" then return v end
-    end
-    for _, name in ipairs(names) do
-        local ok, fn = pcall(load, "return " .. name)
-        if ok and type(fn) == "function" then
-            local ok2, result = pcall(fn)
-            if ok2 and type(result) == "function" then return result end
-        end
-    end
-    return nil
-end
+
 
 function K.Unload()
     if K.destroyed then return end
@@ -46,7 +19,7 @@ function K.Unload()
     end
     for _, f in ipairs(K.cleanups) do pcall(f) end
     if K.GlobalTrove then pcall(function() K.GlobalTrove:Destroy() end) end
-    if rawget(_G, _G_KEY) == K then rawset(_G, _G_KEY, nil) end
+    if getgenv().KiciaRebuild == K then getgenv().KiciaRebuild = nil end
 end
 
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -63,14 +36,19 @@ local _SoundService = game:GetService("SoundService")
 local _Lighting = game:GetService("Lighting")
 local _player = Players.LocalPlayer
 
-function K.fn(name: string): ((...any) -> ...any)?
-    return probeGlobal({ name })
+local rawget, rawset = rawget, rawset
+
+function K.fn(name)
+    local v
+    pcall(function() v = getgenv()[name] end)
+    if type(v) ~= "function" then pcall(function() v = getgenv()[name] end) end
+    return type(v) == "function" and v or nil
 end
 
-local getthreadidentity_ = probeGlobal({ "getthreadidentity", "getidentity" })
-local setthreadidentity_ = probeGlobal({ "setthreadidentity", "setidentity" })
-local _sethiddenproperty  = probeGlobal({ "sethiddenproperty" })
-local gethui_             = probeGlobal({ "gethui" })
+local getthreadidentity_ = K.fn("getthreadidentity") or K.fn("getidentity")
+local setthreadidentity_ = K.fn("setthreadidentity") or K.fn("setidentity")
+local _sethiddenproperty = K.fn("sethiddenproperty")
+local gethui_ = K.fn("gethui")
 local function identity(n)
     if not setthreadidentity_ then return function() end end
     local old = getthreadidentity_ and getthreadidentity_() or nil
@@ -435,8 +413,10 @@ local setclipboard = K.fn("setclipboard") or K.fn("toclipboard") or function() e
 --  Rivals AC bypass - derived from session analysis (message-4 / 11-22).
 --==========================================================================
 do
+	local _genv = getgenv()
 	local function _get(name)
-		return probeGlobal({ name })
+		local v = _genv[name]
+		return type(v) == "function" and v or nil
 	end
 
 	local _setstackhidden = _get("setstackhidden")
@@ -484,17 +464,9 @@ do
 end
 
 local InstanceHandle
-do
-    local v = rawget(_G, "InstanceHandle")
-    if type(v) ~= "table" then
-        local ok, fn = pcall(load, "return InstanceHandle")
-        if ok and type(fn) == "function" then
-            local ok2, r = pcall(fn)
-            if ok2 and type(r) == "table" then v = r end
-        end
-    end
-    InstanceHandle = v or { new = function(x) return x end }
-end
+pcall(function() InstanceHandle = getgenv().InstanceHandle end)
+if InstanceHandle == nil then pcall(function() InstanceHandle = getgenv().InstanceHandle end) end
+if InstanceHandle == nil then InstanceHandle = { new = function(x) return x end } end
 
 
 
@@ -17957,7 +17929,7 @@ local marker = "kiciarebuild/rerun_after_teleport.txt"
 local url = "https://raw.githubusercontent.com/shammanpok3-cmyk/Kicia-Cracked-Updating-project./refs/heads/main/Loader.luau"
 local read = K.fn("readfile")
 local write = K.fn("writefile")
-local synApi = rawget(_G, "syn")
+local synApi = getgenv().syn
 local queue = K.fn("queue_on_teleport") or K.fn("queueonteleport")
     or (type(synApi) == "table" and synApi.queue_on_teleport)
 local queued = false
@@ -17978,8 +17950,7 @@ local function setQueueEnabled(enabled)
         end
         local payload = string.format([[if not game:IsLoaded() then game.Loaded:Wait() end
 task.wait(1.2)
-local rawget = rawget
-local read = rawget(_G, "readfile") or readfile
+local read = getgenv().readfile or readfile
 local ok, enabled = pcall(read, %q)
 if ok and enabled == "1" then
     local loaded, err = pcall(function() loadstring(game:HttpGet(%q))() end)
@@ -38329,11 +38300,8 @@ if arg._loadedTrove ~= nil then
 return v115.VoidOk
 end
 local v123 = v102(v122, "_fire_hitboxes")
--- The game may expose this field as a Color3 (or another non-table value).
--- FireHitbox only hooks a table, so skip this optional hook instead of
--- passing an invalid value to setmetatable and aborting the entire startup.
-if type(v123) ~= "table" then
-return v115.VoidOk
+if v123 == nil then
+return v115.err("FireHitbox", "field_lookup", "_fire_hitboxes table not found on singleton")
 end
 local FireHitbox = v116.new("cosmetics.FireHitbox")
 arg._loadedTrove = FireHitbox
@@ -60083,7 +60051,7 @@ return h3.c
 end
 end
 do 
-local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P= tbl17 .dX(), tbl17 .h2(), tbl17 .h3(), tbl17 .a7();return function(l,a,e,c,E)local p,T,t,x=e.Options,e.Labels,E.Options,E.Labels;l:AddMultiDropdown({Label="Target Filters",Options=N(p),Default=I(P(p)),Labels=T,Config={a,"TargetConditions"}});E=l:AddGroup({Source=l:AddDropdown({Label="Aim Point",Options={"Center","Surface"},Labels={Surface="Closest Point"},Config={a,"HitboxPoint","Type"}}),Option="Surface"});E:AddSlider({Label="Surface Reduction (%)",Min=0,Max=100,Step=0.01,Config={a,"HitboxPoint","Surface","SizeReductionPercentage"}});E:AddToggle({Label="Preserve Depth",Config={a,"HitboxPoint","Surface","PreserveDepth"}});p=l:AddGroup({Source=l:AddDropdown({Label="Target Part",Options={"ClosestToCrosshair","Random"},Labels={ClosestToCrosshair="Closest to Crosshair",Random="Random"},Config={a,"HitboxSelection","Type"}}),Option="Random"});for I in t,nil,nil do p:AddSlider({Label=(I=="Head" and "Headshot Chance (%)" or (x[I]or I)),Min=0,Max=100,Step=1,Config={a,"HitboxSelection","Random",I}});end;return W(l,a,c);end;end
+local function fn35() tbl17 .aF(); tbl17 .aE();local I,W,N,P= tbl17 .dX(), tbl17 .h2(), tbl17 .h3(), tbl17 .a7();return function(l,a,e,c,E)local p,T,t,x=e.Options,e.Labels,E.Options,E.Labels;l:AddMultiDropdown({Label="Target Filters",Options=N(p),Default=I(P(p)),Labels=T,Config={a,"TargetConditions"}});E=l:AddGroup({Source=l:AddDropdown({Label="Aim Point",Options={"Center","Surface"},Labels={Surface="Closest Point"},Config={a,"HitboxPoint","Type"}}),Option="Surface"});E:AddSlider({Label="Surface Reduction (%)",Min=0,Max=100,Step=0.01,Config={a,"HitboxPoint","Surface","SizeReductionPercentage"}});E:AddToggle({Label="Preserve Depth",Config={a,"HitboxPoint","Surface","PreserveDepth"}});p=l:AddGroup({Source=l:AddDropdown({Label="Hitbox Selection",Options={"ClosestToCrosshair","Random"},Labels={ClosestToCrosshair="Closest to Crosshair",Random="Weighted Random"},Config={a,"HitboxSelection","Type"}}),Option="Random"});for I in t,nil,nil do p:AddSlider({Label=x[I]or I,Min=0,Max=100,Step=1,Config={a,"HitboxSelection","Random",I}});end;return W(l,a,c);end;end
 
 tbl17.h4 = function()
 local h4 = tbl17.cache.h4
@@ -60272,7 +60240,7 @@ return ii.c
 end
 end
 do 
-local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
+local function fn35()local I,W,N,P= tbl17 .aU(), tbl17 .gR(), tbl17 .aW(), tbl17 .aY(); tbl17 .aE(); tbl17 .hN();local a,e,c,E,p,T,t,x,S= tbl17 .h0(), tbl17 .h7(), tbl17 .h8(), tbl17 .h9(), tbl17 .ia(), tbl17 .ib(), tbl17 .ic(), tbl17 .id(),{Combat="rbxassetid://99199363807265",CameraAim="rbxassetid://83752373575368",SilentAim="rbxassetid://109514269737059",FireAssist="rbxassetid://81854854241463",WeaponHandling="rbxassetid://128279962545721",HitFeedback="rbxassetid://140427675871522",Ragebot="rbxassetid://125012650497883"};return function(J,B)local X=B:AddTab({Label="Combat",Icon=S.Combat,Description="Aim assistance, fire control, weapon handling, feedback, and ragebot."});local H=X:AddTab({Label="Aimbot",Icon=S.CameraAim,Description="Camera-based aim assistance and target locking."});local k,D=H:Grid({Columns=2}),table.clone(I.BuildSpec);D.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,e(k,D));D,k=X:AddTab({Label="Silent Aim",Icon=S.SilentAim,Description="Redirect projectiles toward targets without moving the camera."}):Grid({Columns=2}),table.clone(N.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,E(D,k));k=X:AddTab({Label="Ragebot",Icon=S.Ragebot,Description="Aggressive targeting, weapon priority, and evasive movement."}):Grid({Columns=2});if W.IsArcadeServer then  tbl17 .ie()(k);else  tbl17 .ih()(k);end;local counterTab=X:AddTab({Label="Counter",Icon="rbxassetid://119940124367564",Description="Counter movement and melee counter settings."});local counterGrid=counterTab:Grid({Columns=2});local counterMovement=counterGrid:AddSection({Title="Counter Movement",Side="left"});local counterGroup=counterMovement:AddGroup({Source=tbl17.h6()(counterMovement,"Enable Counter",{"Always","Toggle","Hold"},{"NebulaCounter"},true)});counterGroup:AddDropdown({Label="Counter Type",Options={"ue counter","Kicia counter","Solix counter"},Config={"NebulaCounter","Mode"}});counterGroup:AddToggle({Label="Show HUD",Config={"NebulaCounter","Hud"}});counterGroup:AddSlider({Label="UE Void Speed",Min=0,Max=20000,Config={"NebulaCounter","VoidSpeed"}});counterGroup:AddSlider({Label="Kicia Cycle (ms)",Min=5,Max=500,Config={"NebulaCounter","KiciaCycleMs"}});counterGroup:AddSlider({Label="Kicia Fly Speed",Min=100,Max=50000,Config={"NebulaCounter","KiciaFlySpeed"}});counterGroup:AddSlider({Label="Kicia Boost",Min=0,Max=1000000,Config={"NebulaCounter","KiciaBoost"}});counterGroup:AddSlider({Label="Kicia Depth",Min=0,Max=30,Config={"NebulaCounter","KiciaDepth"}});local meleeCounter=counterGrid:AddSection({Title="Melee Counter",Side="right"});local counterStabGroup=meleeCounter:AddGroup({Source=meleeCounter:AddToggle({Label="Counter Stab",Config={"ItemModifiers","CounterStab","Enabled"}})});counterStabGroup:AddSlider({Label="Range",Min=1,Max=20,Config={"ItemModifiers","CounterStab","Range"}});counterStabGroup:AddSlider({Label="Delay (ms)",Min=0,Max=1000,Step=10,Config={"ItemModifiers","CounterStab","DelayMs"}});D,k=X:AddTab({Label="Fire Assist",Icon=S.FireAssist,Description="Automatic firing and fast camera flicks."}):Grid({Columns=2}),table.clone(P.BuildSpec);k.PinHint="Hold a weapon, then click the pin next to a setting to give that weapon its own value.";a(J.StoreProfiles,p(D,k)); tbl17 .ii()(D,function()H:Open();end);x((X:AddTab({Label="Weapon Handling",Icon=S.WeaponHandling,Description="Aim, firing, cooldown, melee, and grenade behavior."}):Grid({Columns=2})));D,k=X:AddTab({Label="Hit Feedback",Icon=S.HitFeedback,Description="Sound, visual, flash, and notification feedback."}):Grid({Columns=2}),c(B,J.SfxSoundStorage);t(J,D,k);T(J,D,k);end;end
 
 tbl17.ij = function()
 local ij = tbl17.cache.ij
@@ -61482,7 +61450,7 @@ return iz.c
 end
 end
 do 
-local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
+local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Remove selected map textures from the client."});local textureGrid=textureTab:Grid({Columns=2});local textureSection=textureGrid:AddSection({Title="Remove Texture",Side="left"});local textureRules={{Name="Map Texture",Ids={7658055825}}};local textureOptions={};for _,rule in ipairs(textureRules)do table.insert(textureOptions,rule.Name);end;local selectedTextureRule=textureRules[1];textureSection:AddDropdown({Label="Remove Texture",Options=textureOptions,Default=selectedTextureRule.Name,OnChanged=function(value)for _,rule in ipairs(textureRules)do if rule.Name==value then selectedTextureRule=rule;break;end end end});local function applySelectedTextures(obj,rule)local idSet={};for _,assetId in ipairs(rule.Ids)do idSet[tostring(assetId)]=true end;local function clearAsset(property)local ok,value=pcall(function()return obj[property]end);if not ok or type(value)~="string"then return end;local assetId=string.match(value,"%d+");if assetId and idSet[assetId]then pcall(function()obj[property]=""end)end end;if obj:IsA("Sound")then clearAsset("SoundId")elseif obj:IsA("ImageLabel")or obj:IsA("ImageButton")then clearAsset("Image")elseif obj:IsA("Decal")or obj:IsA("Texture")then clearAsset("Texture")elseif obj:IsA("MeshPart")then clearAsset("TextureID")end end;local function applyTexturePass(rule)local count=0;for _,descendant in ipairs(game:GetDescendants())do applySelectedTextures(descendant,rule);count+=1 end;return count end;local textureAutoConnection=nil;local function setTextureAutoApply(enabled) getgenv().KiciaTextureAutoApply=enabled;if textureAutoConnection then textureAutoConnection:Disconnect();textureAutoConnection=nil end;if enabled then task.defer(function()if not K.destroyed then applyTexturePass(selectedTextureRule)end end);textureAutoConnection=game.DescendantAdded:Connect(function(obj)task.defer(applySelectedTextures,obj,selectedTextureRule)end);print("[Kicia] Texture auto-apply enabled for this execution.")else print("[Kicia] Texture auto-apply disabled.")end end;textureSection:AddButton({Label="Apply now",OnClick=function()local count=applyTexturePass(selectedTextureRule);print("[Kicia] Applied texture removal to "..tostring(count).." instances.")end});textureSection:AddButton({Label="Auto apply on execute",OnClick=function()setTextureAutoApply(getgenv().KiciaTextureAutoApply~=true)end});if getgenv().KiciaTextureAutoApply==true then setTextureAutoApply(true)end;K.onUnload(function()if textureAutoConnection then textureAutoConnection:Disconnect();textureAutoConnection=nil end end);W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
 
 tbl17.i_ = function()
 local i = tbl17.cache.i_
@@ -61719,7 +61687,7 @@ return je.c
 end
 end
 do 
-local function fn35()local I,W= tbl17 .bG(), tbl17 .aE(); tbl17 .hN();local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer;return function(l)if rawget(_G,"KhForceMobileUi")==true then W.ForceMobileLayout();end;local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload();end});e:Add(t);local I=l.PlayerIdentities;t:SetWatermarkUsername(I:GetPresented(T));e:Connect(I.IdentityChanged,function(W)if W==T then t:SetWatermarkUsername(I:GetPresented(T));end;end);P(l,t);E(l,t);c(l,t);N(l,t);p(l,t);a(l,t);t:AddSettingsTab();t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true);end;end
+local function fn35()local I,W= tbl17 .bG(), tbl17 .aE(); tbl17 .hN();local N,P,a,e,c,E,p,T= tbl17 .h_(), tbl17 .ij(), tbl17 .ip(), tbl17 .n(), tbl17 .iw(), tbl17 .i_(), tbl17 .je(),cloneref(game:GetService("Players")).LocalPlayer;return function(l)if getgenv().KhForceMobileUi==true then W.ForceMobileLayout();end;local t=W.Menu.new({Icon=K.LithiumLogo,Title="Kiciahook Improvement | Rivals",Directory="kiciarebuild/rivals",Config=l.ReactiveStoreAdapter,ColorAnimation=l.ColorAnimation,Persistence=I,State=l.GeneralState,StateData=l.GeneralStateData,OnUnload=function()K.Unload();end});e:Add(t);local I=l.PlayerIdentities;t:SetWatermarkUsername(I:GetPresented(T));e:Connect(I.IdentityChanged,function(W)if W==T then t:SetWatermarkUsername(I:GetPresented(T));end;end);P(l,t);E(l,t);c(l,t);N(l,t);p(l,t);a(l,t);t:AddSettingsTab();t:SetVisible(not(l.GeneralStateData.SilentLoad==true),true);end;end
 
 tbl17.jf = function()
 local jf = tbl17.cache.jf
