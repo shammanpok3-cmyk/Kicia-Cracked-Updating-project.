@@ -62629,33 +62629,162 @@ local function buildModelChanger(_, menu)
     local generation = 0
     local descendantConnection = nil
     local originals = setmetatable({}, {__mode="k"})
-    local customAssets = {}
     local cacheFolder = "kiciarebuild/rivals/model_changer"
     tbl17.w().ensureStorageDirectories(cacheFolder)
 
-    local files = {
-        Body = {Url="https://raw.githubusercontent.com/shammanpok3-cmyk/Kicia-Cracked-Updating-project./refs/heads/main/mons2tu.obj", Path=cacheFolder.."/monster_body_mons2tu.mesh"},
-        Logo = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj", Path=cacheFolder.."/monster_logo.mesh"},
-        Sound = {Url="https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3", Path=cacheFolder.."/monster_energy.mp3"},
-        Icon = {Url="https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true", Path=cacheFolder.."/monster_icon.png"},
+    -- Replacement data is kept in JSON; the Lua engine below interprets each rule.
+    local HttpService = cloneref(game:GetService("HttpService"))
+    local replacementJson = [=[
+{
+  "replacement_rules": [
+    {
+      "type": "group",
+      "name": "Body",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Monster Body",
+          "replace_ids": [70494501482896],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20BODYY%20ver3.obj"
+        },
+        {
+          "name": "Monster Logo",
+          "replace_ids": [70528849669897],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/refs/heads/main/MONSTER%20LOGO%20ver10.obj"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "name": "Animation",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Mns Animation [1]",
+          "replace_ids": [81951883744250],
+          "mode": "id",
+          "enabled": true,
+          "with_id": 106136416209642
+        },
+        {
+          "name": "Mns Animation [2]",
+          "replace_ids": [78544849697314],
+          "mode": "id",
+          "enabled": true,
+          "with_id": 134840101984538
+        },
+        {
+          "name": "Mns Animation [3]",
+          "replace_ids": [108185321380462],
+          "mode": "id",
+          "enabled": true,
+          "with_id": 116339164768827
+        },
+        {
+          "name": "Mns Animation [4]",
+          "replace_ids": [118241731290742],
+          "mode": "id",
+          "enabled": true,
+          "with_id": 134433050302557
+        },
+        {
+          "name": "Mns Use",
+          "replace_ids": [73325703605178, 94406584083681],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://github.com/elcalzoskineitorfunk/Monster-Skin/raw/refs/heads/main/monster-energy.mp3"
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "name": "Icon",
+      "expanded": true,
+      "children": [
+        {
+          "name": "Monster Icon",
+          "replace_ids": [104600246515190],
+          "mode": "cdn",
+          "enabled": true,
+          "cdn_url": "https://raw.githubusercontent.com/elcalzoskineitorfunk/Monster-Skin/main/Icon%20Mns.png?raw=true"
+        }
+      ]
     }
+  ]
+}
+]=]
 
-    local meshMap = {
-        ["70494501482896"] = "Body",
-        ["70528849669897"] = "Logo",
+    local decodedOk, replacementConfig = pcall(function()
+        return HttpService:JSONDecode(replacementJson)
+    end)
+    if not decodedOk or type(replacementConfig) ~= "table" then
+        error("[Kicia] Monster replacement JSON could not be decoded: " .. tostring(replacementConfig))
+    end
+
+    local replacementLookup = {
+        MeshId = {},
+        AnimationId = {},
+        SoundId = {},
+        Image = {},
+        Texture = {},
     }
-    local animationMap = {
-        ["81951883744250"] = "106136416209642",
-        ["78544849697314"] = "134840101984538",
-        ["108185321380462"] = "116339164768827",
-        ["118241731290742"] = "134433050302557",
-    }
-    local soundIds = { ["73325703605178"]=true, ["94406584083681"]=true }
-    local iconIds = { ["104600246515190"]=true }
+    local cdnRules = {}
+    local customAssets = {}
     local matchCounts = {Body=0, Logo=0, Animation=0, Sound=0, Icon=0}
     local countedMatches = setmetatable({}, {__mode="k"})
 
-    local function recordMatch(object, kind)
+    for _, group in ipairs(replacementConfig.replacement_rules or {}) do
+        if group.type == "group" then
+            for _, rule in ipairs(group.children or {}) do
+                if rule.enabled == true then
+                    rule._group = group.name
+                    if group.name == "Body" then
+                        rule._property = "MeshId"
+                        rule._countKey = rule.name == "Monster Logo" and "Logo" or "Body"
+                    elseif group.name == "Animation" then
+                        if rule.mode == "id" then
+                            rule._property = "AnimationId"
+                            rule._countKey = "Animation"
+                        elseif rule.mode == "cdn" then
+                            rule._property = "SoundId"
+                            rule._countKey = "Sound"
+                        end
+                    elseif group.name == "Icon" then
+                        rule._property = "Image"
+                        rule._countKey = "Icon"
+                    end
+
+                    if rule._property then
+                        local targets = {rule._property}
+                        if group.name == "Icon" then
+                            targets = {"Image", "Texture"}
+                        end
+                        for _, property in ipairs(targets) do
+                            for _, replaceId in ipairs(rule.replace_ids or {}) do
+                                replacementLookup[property][tostring(replaceId)] = rule
+                            end
+                        end
+                    end
+
+                    if rule.mode == "cdn" and type(rule.cdn_url) == "string" then
+                        local slug = string.lower(rule.name or "asset"):gsub("[^%w]+", "_"):gsub("^_+", ""):gsub("_+$", "")
+                        local extension = rule.cdn_url:match("%.([%w]+)[%?]") or rule.cdn_url:match("%.([%w]+)$") or "bin"
+                        extension = string.lower(extension) == "obj" and "mesh" or string.lower(extension)
+                        rule._path = cacheFolder .. "/" .. slug .. "." .. extension
+                        cdnRules[#cdnRules + 1] = rule
+                    end
+                end
+            end
+        end
+    end
+
+    local function recordMatch(object, rule)
+        local kind = rule and rule._countKey
+        if not kind then return end
         local previous = countedMatches[object]
         if previous == kind then return end
         if previous and matchCounts[previous] then matchCounts[previous] -= 1 end
@@ -62664,17 +62793,11 @@ local function buildModelChanger(_, menu)
     end
 
     local function assetId(value)
+        if type(value) == "number" then return tostring(math.floor(value)) end
         if type(value) ~= "string" then return nil end
         return string.match(value, "%d+")
     end
 
-    local function hashString(value)
-        local hash = 5381
-        for index = 1, #value do
-            hash = (hash * 33 + value:byte(index)) % 4294967296
-        end
-        return string.format("%08x", hash)
-    end
 
     -- Convert OBJ text into the custom mesh format used by keyaug_skin.lua.
     local function objToMesh(source)
@@ -62751,8 +62874,8 @@ local function buildModelChanger(_, menu)
         return nil
     end
 
-    local function getCustomAsset(definition)
-        if customAssets[definition.Path] then return customAssets[definition.Path] end
+    local function getCustomAsset(rule)
+        if customAssets[rule] then return customAssets[rule] end
         local write = K.fn("writefile")
         local isFile = K.fn("isfile")
         local getAsset = K.fn("getcustomasset") or K.fn("getsynasset")
@@ -62764,19 +62887,19 @@ local function buildModelChanger(_, menu)
         if makeFolder then pcall(makeFolder, cacheFolder) end
         local exists = false
         if isFile then
-            local ok, result = pcall(isFile, definition.Path)
+            local ok, result = pcall(isFile, rule._path)
             exists = ok and result == true
         end
         if not exists then
-            local data = downloadAsset(definition.Url)
+            local data = downloadAsset(rule.cdn_url)
             if type(data) ~= "string" or #data == 0 then
-                warn("[Kicia] Monster asset download failed: " .. definition.Path)
+                warn("[Kicia] Monster asset download failed: " .. rule.name)
                 return nil
             end
-            if definition.Url:match("%.obj([%?].*)?$") then
+            if rule.cdn_url:match("%.obj([%?].*)?$") then
                 local converted, triangleCount = objToMesh(data)
                 if not converted then
-                    warn("[Kicia] OBJ conversion failed (no valid faces): " .. definition.Path)
+                    warn("[Kicia] OBJ conversion failed (no valid faces): " .. rule.name)
                     return nil
                 end
                 data = converted
@@ -62784,18 +62907,18 @@ local function buildModelChanger(_, menu)
                     warn("[Kicia] Monster OBJ exceeds 20k triangles; the runtime may reject it.")
                 end
             end
-            local wrote, writeResult = pcall(write, definition.Path, data)
+            local wrote, writeResult = pcall(write, rule._path, data)
             if not wrote or writeResult == false then
-                warn("[Kicia] Could not cache Monster asset: " .. definition.Path)
+                warn("[Kicia] Could not cache Monster asset: " .. rule.name)
                 return nil
             end
         end
-        local ok, registered = pcall(getAsset, definition.Path)
+        local ok, registered = pcall(getAsset, rule._path)
         if not ok or type(registered) ~= "string" or registered == "" then
-            warn("[Kicia] Could not register Monster asset: " .. definition.Path)
+            warn("[Kicia] Could not register Monster asset: " .. rule.name)
             return nil
         end
-        customAssets[definition.Path] = registered
+        customAssets[rule] = registered
         return registered
     end
 
@@ -62829,8 +62952,8 @@ local function buildModelChanger(_, menu)
         if ok and connection then propertyConnections[#propertyConnections + 1] = connection end
     end
 
-    local function applyMeshPart(object, kind)
-        local asset = customAssets[files[kind].Path]
+    local function applyMeshPart(object, rule)
+        local asset = customAssets[rule]
         if not asset then return end
 
         -- Keep an untouched copy before changing MeshId, then use both methods
@@ -62846,56 +62969,67 @@ local function buildModelChanger(_, menu)
         if not template then
             local ok, result = pcall(function() return assetService:CreateMeshPartAsync(asset) end)
             if not ok or not result then
-                warn("[Kicia] CreateMeshPartAsync failed for " .. kind .. ": " .. tostring(result))
+                warn("[Kicia] CreateMeshPartAsync failed for " .. rule.name .. ": " .. tostring(result))
                 return
             end
             template = result
             meshTemplates[asset] = template
         end
         local ok, err = pcall(function() object:ApplyMesh(template) end)
-        if not ok then warn("[Kicia] ApplyMesh failed for " .. kind .. ": " .. tostring(err)) end
+        if not ok then warn("[Kicia] ApplyMesh failed for " .. rule.name .. ": " .. tostring(err)) end
     end
 
     applyToObject = function(object)
         if not enabled or not object then return end
-        if object:IsA("MeshPart") then
+        if object:IsA("MeshPart") or object:IsA("SpecialMesh") then
             watchProperty(object, "MeshId")
             local ok, value = pcall(function() return object.MeshId end)
-            local kind = ok and meshMap[assetId(value)] or nil
-            if kind then recordMatch(object, kind); applyMeshPart(object, kind) end
-        elseif object:IsA("SpecialMesh") then
-            watchProperty(object, "MeshId")
-            local ok, value = pcall(function() return object.MeshId end)
-            local kind = ok and meshMap[assetId(value)] or nil
-            if kind then recordMatch(object, kind) end
-            if kind and customAssets[files[kind].Path] then
-                rememberAndSet(object, "MeshId", customAssets[files[kind].Path])
+            local rule = ok and replacementLookup.MeshId[assetId(value)] or nil
+            if rule then
+                recordMatch(object, rule)
+                local asset = customAssets[rule]
+                if asset then
+                    if object:IsA("MeshPart") then
+                        applyMeshPart(object, rule)
+                    else
+                        rememberAndSet(object, "MeshId", asset)
+                    end
+                end
             end
         elseif object:IsA("Animation") then
             watchProperty(object, "AnimationId")
             local ok, value = pcall(function() return object.AnimationId end)
-            local replacement = ok and animationMap[assetId(value)] or nil
-            if replacement then recordMatch(object, "Animation"); rememberAndSet(object, "AnimationId", "rbxassetid://"..replacement) end
+            local rule = ok and replacementLookup.AnimationId[assetId(value)] or nil
+            if rule then
+                recordMatch(object, rule)
+                rememberAndSet(object, "AnimationId", "rbxassetid://" .. tostring(rule.with_id))
+            end
         elseif object:IsA("Sound") then
             watchProperty(object, "SoundId")
             local ok, value = pcall(function() return object.SoundId end)
-            if ok and soundIds[assetId(value)] then recordMatch(object, "Sound") end
-            if ok and soundIds[assetId(value)] and customAssets[files.Sound.Path] then
-                rememberAndSet(object, "SoundId", customAssets[files.Sound.Path])
+            local rule = ok and replacementLookup.SoundId[assetId(value)] or nil
+            if rule then
+                recordMatch(object, rule)
+                local asset = customAssets[rule]
+                if asset then rememberAndSet(object, "SoundId", asset) end
             end
         elseif object:IsA("ImageLabel") or object:IsA("ImageButton") then
             watchProperty(object, "Image")
             local ok, value = pcall(function() return object.Image end)
-            if ok and iconIds[assetId(value)] then recordMatch(object, "Icon") end
-            if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
-                rememberAndSet(object, "Image", customAssets[files.Icon.Path])
+            local rule = ok and replacementLookup.Image[assetId(value)] or nil
+            if rule then
+                recordMatch(object, rule)
+                local asset = customAssets[rule]
+                if asset then rememberAndSet(object, "Image", asset) end
             end
         elseif object:IsA("Decal") or object:IsA("Texture") then
             watchProperty(object, "Texture")
             local ok, value = pcall(function() return object.Texture end)
-            if ok and iconIds[assetId(value)] then recordMatch(object, "Icon") end
-            if ok and iconIds[assetId(value)] and customAssets[files.Icon.Path] then
-                rememberAndSet(object, "Texture", customAssets[files.Icon.Path])
+            local rule = ok and replacementLookup.Texture[assetId(value)] or nil
+            if rule then
+                recordMatch(object, rule)
+                local asset = customAssets[rule]
+                if asset then rememberAndSet(object, "Texture", asset) end
             end
         end
     end
@@ -62938,9 +63072,9 @@ local function buildModelChanger(_, menu)
         task.spawn(function()
             -- OBJ files are registered through the executor's custom-asset API;
             -- actual MeshId acceptance depends on the executor/runtime.
-            for _, definition in pairs(files) do
+            for _, rule in ipairs(cdnRules) do
                 if not enabled or generation ~= thisGeneration then return end
-                getCustomAsset(definition)
+                getCustomAsset(rule)
             end
             if not enabled or generation ~= thisGeneration then return end
             descendantConnection = game.DescendantAdded:Connect(function(object)
