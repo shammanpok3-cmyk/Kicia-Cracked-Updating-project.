@@ -61450,24 +61450,69 @@ return iz.c
 end
 end
 do 
-local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Remove selected map textures from the client."});local textureGrid=textureTab:Grid({Columns=2});local textureSection=textureGrid:AddSection({Title="Remove Texture",Side="left"});local textureRules={{Name="Map Texture",Ids={7658055825}}};local textureOptions={};for _,rule in ipairs(textureRules)do table.insert(textureOptions,rule.Name);end;local selectedTextureRule=textureRules[1];textureSection:AddDropdown({Label="Remove Texture",Options=textureOptions,Default=selectedTextureRule.Name,OnChanged=function(value)for _,rule in ipairs(textureRules)do if rule.Name==value then selectedTextureRule=rule;break;end end end});local function applySelectedTextures(obj,rule)local idSet={};for _,assetId in ipairs(rule.Ids)do idSet[tostring(assetId)]=true end;local function clearAsset(property)local ok,value=pcall(function()return obj[property]end);if not ok or type(value)~="string"then return end;local assetId=string.match(value,"%d+");if assetId and idSet[assetId]then pcall(function()obj[property]=""end)end end;if obj:IsA("Sound")then clearAsset("SoundId")elseif obj:IsA("ImageLabel")or obj:IsA("ImageButton")then clearAsset("Image")elseif obj:IsA("Decal")or obj:IsA("Texture")then clearAsset("Texture")elseif obj:IsA("MeshPart")then clearAsset("TextureID")end end;local function applyTexturePass(rule)local count=0;for _,descendant in ipairs(game:GetDescendants())do applySelectedTextures(descendant,rule);count+=1 end;return count end;local textureAutoConnection=nil;local function setTextureAutoApply(enabled) getgenv().KiciaTextureAutoApply=enabled;if textureAutoConnection then textureAutoConnection:Disconnect();textureAutoConnection=nil end;if enabled then task.defer(function()if not K.destroyed then applyTexturePass(selectedTextureRule)end end);textureAutoConnection=game.DescendantAdded:Connect(function(obj)task.defer(applySelectedTextures,obj,selectedTextureRule)end);print("[Kicia] Texture auto-apply enabled for this execution.")else print("[Kicia] Texture auto-apply disabled.")end end;textureSection:AddButton({Label="Apply now",OnClick=function()local count=applyTexturePass(selectedTextureRule);print("[Kicia] Applied texture removal to "..tostring(count).." instances.")end});textureSection:AddToggle({Label="Auto apply on execute",Default=getgenv().KiciaTextureAutoApply==true,OnChanged=function(enabled)setTextureAutoApply(enabled==true)end});if getgenv().KiciaTextureAutoApply==true then setTextureAutoApply(true)end;K.onUnload(function()if textureAutoConnection then textureAutoConnection:Disconnect();textureAutoConnection=nil end end)
-;local minecraftSection=textureGrid:AddSection({Title="Minecraft Texture Pack",Side="right"});
-local function getMinecraftAsset(url)
-    local success,result=pcall(function()
-        if writefile and isfile and getcustomasset then
-            local fileName="mc_"..tostring(#url%100000)..".asset"
-            if not isfile(fileName) then
-                local data=game:HttpGet(url)
-                if data and #data>80 then writefile(fileName,data) end
-            end
-            local asset=getcustomasset(fileName)
-            if asset and asset~="" then return asset end
+local function fn35() tbl17 .aE(); tbl17 .hN();local I,W,N,P,a,e= tbl17 .iB(), tbl17 .iL(), tbl17 .iQ(), tbl17 .iR(), tbl17 .iZ(),{Visuals="rbxassetid://127234874352422",PlayerEsp="rbxassetid://85332511060401",Crosshair="rbxassetid://83752373575368",Weapon="rbxassetid://121406454377051",Camera="rbxassetid://114084146151777",Sound="rbxassetid://102139623610548"};return function(l,c)local E=c:AddTab({Label="Visuals",Icon=e.Visuals,Description="Player information, crosshair, weapon, camera, and sound visuals."});N(l,c,(E:AddTab({Label="Player ESP",Icon=e.PlayerEsp,Description="Player overlays, team-specific styling, and a synchronized preview."}):Grid({Columns=2})));local textureTab=E:AddTab({Label="Texture",Icon="rbxassetid://128605393579633",Description="Choose a texture mode."})
+local textureGrid=textureTab:Grid({Columns=1})
+local textureSection=textureGrid:AddSection({Title="Texture mode",Side="left"})
+local minecraftPackConnection=nil
+
+local function applyRemoveTexture(obj)
+    if not obj then return end
+    local function replace(property)
+        local success,value=pcall(function() return obj[property] end)
+        if not success or type(value)~="string" then return end
+        local id=string.match(value,"%d+")
+        if id=="7658055825" then
+            pcall(function() obj[property]="" end)
         end
-        return url
-    end)
-    return (success and result) or url
+    end
+    if obj:IsA("Sound") then
+        replace("SoundId")
+    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+        replace("Image")
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        replace("Texture")
+    elseif obj:IsA("MeshPart") then
+        replace("TextureID")
+    end
 end
-local minecraftRules={
+local function runRemoveTexture()
+    for _,descendant in ipairs(game:GetDescendants()) do
+        applyRemoveTexture(descendant)
+    end
+    print("[Kicia] Remove texture applied.")
+end
+
+local function runMinecraftTexturePack()
+    if minecraftPackConnection then
+        minecraftPackConnection:Disconnect()
+        minecraftPackConnection=nil
+    end
+
+    local function getAsset(url: string): string
+        local success, result = pcall(function()
+            if writefile and isfile and getcustomasset then
+                local fileName = "mc_" .. tostring(#url % 100000) .. ".asset"
+
+                if not isfile(fileName) then
+                    local data = game:HttpGet(url)
+                    if data and #data > 80 then
+                        writefile(fileName, data)
+                    end
+                end
+
+                local asset = getcustomasset(fileName)
+                if asset and asset ~= "" then
+                    return asset
+                end
+            end
+
+            return url
+        end)
+
+        return (success and result) or url
+    end
+
+local Rules={
     {ids={7658055825},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/item_slot_3_blue_hollow.png"},
     {ids={17138490999},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/levelup.ogg"},
     {ids={103035811146294},url="https://66mods-assets.pages.dev/repos/InventivetalentDev/minecraft-assets/assets/minecraft/sounds/random/click.ogg"},
@@ -61535,75 +61580,84 @@ local minecraftRules={
     {ids={133917828562858,121503061771505},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/egg.png"},
     {ids={108088064658436},url="https://raw.githubusercontent.com/66buncer/Rivals-Pack-Assets/main/arenamine.png"},
 }
-local minecraftIdMap=nil
-local function buildMinecraftIdMap()
-    if minecraftIdMap then return minecraftIdMap end
-    local map={}
-    for _,rule in ipairs(minecraftRules) do
-        local asset=getMinecraftAsset(rule.url)
-        for _,assetId in ipairs(rule.ids) do map[tostring(assetId)]=asset end
-    end
-    minecraftIdMap=map
-    return map
-end
-local function applyMinecraftPack(obj)
-    if not obj or K.destroyed then return end
-    local idMap=buildMinecraftIdMap()
-    local function replaceAsset(property)
-        local ok,value=pcall(function() return obj[property] end)
-        if not ok or type(value)~="string" then return end
-        local assetId=string.match(value,"%d+")
-        if assetId and idMap[assetId] then
-            pcall(function() obj[property]=idMap[assetId] end)
+
+    local IdMap: {[string]: string} = {}
+
+    for _, rule in ipairs(Rules) do
+        local asset = getAsset(rule.url)
+
+        for _, id in ipairs(rule.ids) do
+            IdMap[tostring(id)] = asset
         end
     end
-    if obj:IsA("Sound") then
-        replaceAsset("SoundId")
-    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-        replaceAsset("Image")
-    elseif obj:IsA("Decal") or obj:IsA("Texture") then
-        replaceAsset("Texture")
-    elseif obj:IsA("MeshPart") then
-        replaceAsset("TextureID")
-    end
-end
-local function applyMinecraftPackPass()
-    local count=0
-    for _,descendant in ipairs(game:GetDescendants()) do
-        applyMinecraftPack(descendant)
-        count+=1
-    end
-    return count
-end
-local minecraftAutoConnection=nil
-local function setMinecraftAutoApply(enabled)
-    getgenv().KiciaMinecraftPackAutoApply=enabled
-    if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
-    if enabled then
-        task.defer(function()
-            if not K.destroyed then
-                local count=applyMinecraftPackPass()
-                print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
+
+    local function apply(obj: Instance)
+        if not obj then
+            return
+        end
+
+        local function replace(property: string)
+            local success, value = pcall(function()
+                return obj[property]
+            end)
+
+            if not success or type(value) ~= "string" then
+                return
             end
-        end)
-        minecraftAutoConnection=game.DescendantAdded:Connect(function(obj)
-            task.defer(applyMinecraftPack,obj)
-        end)
-        print("[Kicia] Minecraft Texture Pack auto-apply enabled.")
-    else
-        print("[Kicia] Minecraft Texture Pack auto-apply disabled.")
+
+            local id = string.match(value, "%d+")
+            if id and IdMap[id] then
+                pcall(function()
+                    obj[property] = IdMap[id]
+                end)
+            end
+        end
+
+        if obj:IsA("Sound") then
+            replace("SoundId")
+        elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
+            replace("Image")
+        elseif obj:IsA("Decal") or obj:IsA("Texture") then
+            replace("Texture")
+        elseif obj:IsA("MeshPart") then
+            replace("TextureID")
+        end
     end
+
+    task.wait(1.5)
+
+    for _, descendant in ipairs(game:GetDescendants()) do
+        task.spawn(apply, descendant)
+    end
+
+    minecraftPackConnection=game.DescendantAdded:Connect(function(obj)
+        task.defer(apply, obj)
+    end)
+
+    print("Script listo - X roja solo en botones de salir")
 end
-minecraftSection:AddButton({Label="Apply now",OnClick=function()
-    local count=applyMinecraftPackPass()
-    print("[Kicia] Minecraft Texture Pack applied to "..tostring(count).." instances.")
-end})
-minecraftSection:AddToggle({Label="Auto apply on execute",Default=getgenv().KiciaMinecraftPackAutoApply==true,OnChanged=function(enabled)
-    setMinecraftAutoApply(enabled==true)
-end})
-if getgenv().KiciaMinecraftPackAutoApply==true then setMinecraftAutoApply(true) end
+
+textureSection:AddDropdown({
+    Label="Texture mode",
+    Options={"Remove texture","Minecraft Texture Pack"},
+    Default="Remove texture",
+    OnChanged=function(value)
+        if value=="Remove texture" then
+            if minecraftPackConnection then
+                minecraftPackConnection:Disconnect()
+                minecraftPackConnection=nil
+            end
+            runRemoveTexture()
+        elseif value=="Minecraft Texture Pack" then
+            task.spawn(runMinecraftTexturePack)
+        end
+    end
+})
 K.onUnload(function()
-    if minecraftAutoConnection then minecraftAutoConnection:Disconnect();minecraftAutoConnection=nil end
+    if minecraftPackConnection then
+        minecraftPackConnection:Disconnect()
+        minecraftPackConnection=nil
+    end
 end)
 ;W(l,c,(E:AddTab({Label="Crosshair",Icon=e.Crosshair,Description="Crosshair lines, images, text, motion, and target-follow effects."}):Grid({Columns=2})));a((E:AddTab({Label="Weapon Visuals",Icon=e.Weapon,Description="Viewmodel position, materials, motion, and projectile effects."}):Grid({Columns=2})));I((E:AddTab({Label="Camera & Screen",Icon=e.Camera,Description="Third person, camera field of view, overlays, and screen scaling."}):Grid({Columns=2})));P((E:AddTab({Label="Sound ESP",Icon=e.Sound,Description="Visualize footsteps and other sounds by source and loudness."}):Grid({Columns=2})));end;end
 
